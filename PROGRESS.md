@@ -80,3 +80,25 @@ sound and name change.
 - [x] README + screenshots rechecked (home, builder, help, game on a well, numbers mode, mobile).
 - Note on asset extraction: darkSpyro's 194px tiles look good at the game's 76–140px sizes; a decomp of
   Giants could supply higher-resolution native textures/boards/fonts/music if wanted later.
+
+## Session 3 — 1:1 with Skylanders: Giants
+- [x] Rules rewritten to match the real Giants minigame (`engine.js`, `rules.py`, `ai.js`, 23 tests):
+  3x3 boards, hand of five, rival places first unless the board says otherwise (broken-square boards),
+  no rotating stones, elemental squares shatter mismatched stones into blocks, no chains, most stones wins.
+- [x] Boards replaced with nine Giants-style 3x3 boards: Dread-Yacht Deck (plain), Blazing Forge (Fire),
+      Shattered Ruins (blocks, you start), Tidal Vault (Water + Undead), Life Grove, Arcane Archive,
+      Tech Foundry, Earth Core, Sky Temple (all eight elements covered).
+- [x] New **Change Stones** screen before every match (and reusable **Your Stones** screen): board preview,
+      hand tray of five, full 80-stone collection, tap-to-swap, green Begin button.
+- [x] Visuals matched to screenshots of the real game: deep-blue nebula backdrop (`nebula.png`),
+      4x4 glowing star-lattice board, circular glowing element squares, cracked-stone blocks, cyan (Azure)
+      and red (Ember) glowing owner frames, translucent prompt banner, hidden rival hand shown as stone backs,
+      arrow over the chosen hand stone, verdict screen with "Stone collected" reward.
+- [x] UI font switched to Sniglet (rounded, CCMeanwhile-style; OFL, self-hosted) while the Skystone face stays
+      for the logo; fixed the upside-down M/W glyph and corrected every stone's blade order to N,E,S,W as drawn
+      in the artwork (all 80 checked pixel-by-pixel against the PNG pips).
+- [x] Three AI ranks with themed decks (Spiderlings starter hand, a sound mid hand, the game's best deck:
+      CONQUERTRON, Axecutioner, Chompy Bot 9000 6 & 5, Arkeyan Jouster 5).
+- [x] References used: darkSpyro Skystones archive, screenshots of Giants Skystones (SuperSoluce walkthrough,
+      Skylanders wiki "Skystones Giants" collection screen), wiki/IGN/GameFAQs rule descriptions; GiantsRecomp
+      and CoreOfLight were checked (recompilation projects, no game data in repo).

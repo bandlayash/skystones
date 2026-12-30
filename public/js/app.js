@@ -1,6 +1,6 @@
-import { DATA, loadData, newGame, play, legal, captures, score, winner, deal, randomSet, validSet, setCost, cost } from './engine.js';
+import { DATA, loadData, newGame, play, legal, captures, score, winner, deal, randomSet, validSet, breaks, elementAt, ELEMENT_KEYS, BLOCK } from './engine.js';
 import { chooseMove } from './ai.js';
-import { blockSVG, describe } from './art.js';
+import { blockSVG, describe, ELEMENT } from './art.js';
 import { prefs, sfx, setMusic, wake } from './audio.js';
 import { connect, disconnect, listen, net, seat, send } from './net.js';
 import { qrSVG } from './qr.js';
@@ -14,9 +14,39 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 /** Resolves when an animation ends, or shortly after it should have: browsers freeze animations in pages they aren't drawing. */
 const ended = (a, ms) => Promise.race([a.finished, wait(ms + 180)]).then(() => { if (a.playState !== 'finished') a.finish(); }, () => {});
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const INKS = ['Ember', 'Azure'], RANKS = ['Apprentice', 'Skylander', 'Portal Master'];
+const INKS = ['Azure', 'Ember'], RANKS = ['Apprentice', 'Skylander', 'Portal Master'];
 const SAYINGS = ['Well struck', 'Ouch', 'Hmm', 'Your move', 'Good game', 'Lucky'];
-const TURN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.4-5.3M17 2v5h-5"/></svg>';
+// Ranked decks in the spirit of the Giants NPCs: the starter Spiderlings hand, a sound mid deck, and the game's best deck.
+const AI_DECKS = [
+  ['moth', 'moth', 'moth', 'moth', 'cat'],
+  ['enfuego-chompy-3', 'frigid-chompy-3', 'mohawk-cyclops-4', 'root-runner', 'arkeyan-jouster-3'],
+  ['conquertron', 'axecutioner', 'chompy-bot-9000-6', 'chompy-bot-9000-5', 'arkeyan-jouster-5'],
+];
+
+const ELEM_GLYPH = {
+  air: '<path d="M-5 1C-5-5 4-7 5-1C6 4 0 6-3 3M-4-2C-2-4 2-4 2-1M2 3C0 4-2 3-2 1" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round"/>',
+  water: '<path d="M0-7C3-3 6 0 5 3C4 6-4 6-5 3C-6 0-3-3 0-7Z" fill="#fff"/>',
+  earth: '<path d="M-6 4L-1-5L2-1L4-3L6 4Z" fill="#fff"/>',
+  fire: '<path d="M0-7C3-3 6-1 5 3C4 6 1 7-1 6C-4 5-6 3-5 0C-4-2-2-2-1-4C0-5 0-6 0-7Z" fill="#fff"/>',
+  life: '<path fill-rule="evenodd" d="M-5 5C-5-2 0-7 6-6C6 1 2 6-5 5ZM-2 4L3-2L4-1L-1 5Z" fill="#fff"/>',
+  undead: '<path fill-rule="evenodd" d="M-4-6C-1-8 1-8 4-6C6-4 6 0 4 2L3 2V4H-3V2L-4 2C-6 0-6-4-4-6ZM-2.5-2A1.2 1.2 0 1 0 -2.5 0A1.2 1.2 0 1 0 -2.5-2ZM2.5-2A1.2 1.2 0 1 0 2.5 0A1.2 1.2 0 1 0 2.5-2Z" fill="#fff"/>',
+  magic: '<path d="M0-7L1.8-1.8L7 0L1.8 1.8L0 7L-1.8 1.8L-7 0L-1.8-1.8Z" fill="#fff"/>',
+  tech: '<path fill-rule="evenodd" d="M-2-7H2V-4H4V-2H7V2H4V4H2V7H-2V4H-4V2H-7V-2H-4V-4H-2ZM-2-2H2V2H-2Z" fill="#fff"/>',
+};
+const BLOCK_ICON = '<span class="kind blockicon"><svg viewBox="0 0 100 100" aria-hidden="true"><rect x="14" y="14" width="72" height="72" rx="9" fill="#d8c79a" stroke="#7a5a30" stroke-width="4"/><path d="M30 24L45 41L34 55L51 64L47 78M51 64L70 58L76 40M45 41L65 31" fill="none" stroke="#7a5a30" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>';
+const elemIcon = k => {
+  const name = ELEMENT_KEYS[k], el = ELEMENT[name];
+  return `<span class="kind elem" style="--ec:${el.color};--eink:${el.ink}"><svg viewBox="0 0 24 24" aria-hidden="true">`
+    + `<circle cx="12" cy="12" r="10.5" fill="${el.color}" stroke="${el.ink}" stroke-width="1.6"/>`
+    + `<circle cx="12" cy="12" r="7.6" fill="none" stroke="${el.ink}" stroke-width="1" opacity=".55"/>`
+    + `<g transform="translate(12 12) scale(.86)">${ELEM_GLYPH[name]}</g></svg></span>`;
+};
+const lattice = () => {
+  const p = [0, 33.333, 66.667, 100]; let lines = '', stars = '';
+  for (const v of p) lines += `<line x1="0" y1="${v}" x2="100" y2="${v}"/><line x1="${v}" y1="0" x2="${v}" y2="100"/>`;
+  for (const x of p) for (const y of p) stars += `<path class="star" transform="translate(${x} ${y})" d="M0-4.4L1.1-1.1L4.4 0L1.1 1.1L0 4.4L-1.1 1.1L-4.4 0L-1.1-1.1Z"/>`;
+  return `<svg class="lattice" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><g class="lines">${lines}</g>${stars}</svg>`;
+};
 
 // ------------------------------------------------------------ saved settings
 const me = Object.assign({ name: '', sound: true, music: false, numbers: false, set: null, rank: 1, sheet: 'broadside', own: false },
@@ -54,31 +84,40 @@ function dialog(html, { stay = false } = {}) {
   return d;
 }
 const on = (sel, fn, el = app) => $$(sel, el).forEach(b => b.addEventListener('click', () => fn(b)));
-const face = (id, owner, opt = {}) => `<span class="face"><svg style="display:none"></svg>${blockSVG(id, owner, opt)}</span>`.replace('<svg style="display:none"></svg>', '')
-  .replace('<svg class="block', `<svg style="rotate:${(opt.rot || 0) * 90}deg" class="block`);
+const face = (id, owner, opt = {}) => `<span class="face">${blockSVG(id, owner, opt)}</span>`;
+
+const mini = s => {
+  const k = s.rows.join('');
+  return `<svg class="miniboard" viewBox="0 0 34 34" aria-hidden="true">${[...k].map((c, i) => {
+    const x = (i % 3) * 11 + 1, y = Math.floor(i / 3) * 11 + 1;
+    if (c === '#') return `<rect x="${x}" y="${y + 1}" width="9" height="9" rx="2" fill="#cbb684" stroke="#6b4a22" stroke-width="1.2"/><path d="M${x + 3} ${y + 3}L${x + 5} ${y + 5}L${x + 4} ${y + 7}L${x + 6} ${y + 8}" stroke="#6b4a22" fill="none" stroke-width="1"/>`;
+    if (ELEMENT_KEYS[c]) { const el = ELEMENT[ELEMENT_KEYS[c]]; return `<circle cx="${x + 4.5}" cy="${y + 5.5}" r="4" fill="${el.color}" stroke="${el.ink}" stroke-width="1.2"/>`; }
+    return `<rect x="${x}" y="${y + 1}" width="9" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1" opacity=".45"/>`;
+  }).join('')}</svg>`;
+};
 
 function home() {
   if (location.hash) history.replaceState(null, '', location.pathname);
   game = null; disconnect();
-  show(`<section class="page home"><div class="paper">
+  show(`<section class="page home"><div class="paper homepaper">
     <div><h1 class="logo" aria-label="Skystones (Unofficial)"><span class="a" aria-hidden="true">SKY</span><span class="b" aria-hidden="true">STONES</span></h1>
       <span class="uno" aria-hidden="true">Unofficial</span>
-      <p class="lede">Set a carved skystone. Beat the blade beside it. Flip their stone to your colours.</p>
+      <p class="lede">Set a skystone. Beat the blade beside it. Claim their stone and flip it to your colours.</p>
       <div class="strip o0" aria-hidden="true"><span class="cell"></span><span class="cell"></span><span class="cell"></span></div></div>
     <nav class="menu">
       <button data-go="solo"><b>Play the computer</b><small>Three ranks, from apprentice to portal master</small></button>
       <button data-go="online"><b>Play a friend</b><small>Private room code, or on the same Wi-Fi</small></button>
       <button data-go="table"><b>Share this screen</b><small>Two players, one device</small></button>
-      <button data-go="case"><b>Your stones</b><small>Choose the six skystones you bring</small></button>
+      <button data-go="case"><b>Your stones</b><small>Choose the five skystones you bring</small></button>
       <button data-go="help"><b>How to play</b><small>One minute</small></button>
     </nav>
     <div class="prefs"><button class="link" data-go="settings">Sound and settings</button></div>
   </div></section>`, () => {
-    on('[data-go]', b => ({ solo: () => setup('solo'), table: () => setup('table'), online, case: builder, help, settings })[b.dataset.go]());
+    on('[data-go]', b => ({ solo: () => setup('solo'), table: () => setup('table'), online, case: () => deckScreen('builder'), help, settings })[b.dataset.go]());
     leaveScreen = demo($$('.strip .cell'));
   });
 }
-/** The three stones on the tablet keep flipping to one another's colours. */
+/** The three stones on the poster keep flipping to one another's colours. */
 function demo(cells) {
   let live = true, step = 0; const ids = ['fox', 'whale', 'owl'], own = [1, 0, 0];
   cells.forEach((el, i) => { el.innerHTML = `<span class="stack o${own[i]}">${face(ids[i], own[i])}</span>`; });
@@ -86,7 +125,7 @@ function demo(cells) {
     while (live) {
       await wait(1500); if (!live) return; if (document.hidden) continue;
       const i = [0, 1, 2, 1][step++ % 4], dir = step % 4 === 1 || step % 4 === 2 ? 1 : 3;
-      own[i] = 1 - own[i]; await overprint(cells[i], ids[i], 0, own[i], dir, 0);
+      own[i] = 1 - own[i]; await overprint(cells[i], ids[i], own[i], dir);
     }
   })();
   return () => { live = false; };
@@ -101,15 +140,13 @@ function settings() {
 function help() {
   const cell = (id, o, opt, cls = '') => `<span class="cell o${o} ${cls}">${face(id, o, opt)}</span>`;
   dialog(`<h2>How to play</h2><div class="scroll"><ol class="steps">
-    <li><div class="duo">${cell('fox', 0)}${cell('hare', 1)}</div><p><b>Beat the blade</b>Every skystone shows 0 to 4 crystal blades on each side. Set yours beside a rival stone, and if your touching side has more blades, you take it.</p></li>
-    <li><div class="duo">${cell('fox', 0)}${cell('hare', 0)}</div><p><b>Claim the stone</b>Taken stones flip to your colour. Equal blades change nothing. A stone you take doesn't go on to take others.</p></li>
-    <li><div class="duo">${cell('wasp', 1)}${cell('wasp', 1, { rot: 1 })}</div><p><b>Turn before you set</b>You can spend quarter-turns to spin a stone first. The side with the harder seat gets more of them.</p></li>
-    <li><div class="duo">${cell('moth', 0, { bonus: 1 })}${cell('toad', 1, {}, 'varnished')}</div><p><b>Read the board</b>A crystal well adds a blade to every side. A stone on a rune ward can't be taken. Fallen rubble blocks a square.</p></li>
-    <li><div class="duo one">${cell('stag', 0)}</div><p><b>Fill the board</b>When every square is full, most stones in your colour wins. If it's level, whoever kept more quarter-turns wins.</p></li>
+    <li><div class="duo">${cell('fox', 0)}${cell('hare', 1)}</div><p><b>Fill the board</b>Skystones is played on a 3x3 board. You and your rival each bring a hand of five stones. When every square is filled, the player with the most stones on the board wins.</p></li>
+    <li><div class="duo">${cell('fox', 0)}${cell('hare', 0)}</div><p><b>Beat the blade</b>Every stone shows 0 to 4 crystal blades on its sides. Set yours beside a rival stone: a stronger touching side claims it, and the stone flips to your colour.</p></li>
+    <li><div class="duo">${cell('wasp', 1)}${cell('cat', 1)}</div><p><b>Claimed, not chained</b>Equal blades change nothing, and a stone you claim never goes on to claim another. Stones are played as they are — you can't turn them.</p></li>
+    <li><div class="duo"><span class="cell exkind">${elemIcon('f')}</span><span class="cell exkind">${BLOCK_ICON}</span></div><p><b>Read the board</b>Your rival usually places first, unless the board has broken squares. An elemental square breaks any stone of another element into a block: it scores for nobody, captures nothing and can't be played on.</p></li>
+    <li><div class="duo one">${cell('stag', 0)}</div><p><b>Change stones</b>Before a match, preview the board and swap any of your five stones from your collection. Bring stones that match the board's elemental squares.</p></li>
   </ol></div><button class="go" data-close>Got it</button>`);
 }
-
-const mini = s => `<svg viewBox="0 0 ${s.rows[0].length * 10} ${s.rows.length * 10}" aria-hidden="true">${s.rows.flatMap((r, y) => [...r].map((k, x) => `<rect class="${{ '#': 'wood', w: 'well', v: 'varn' }[k] || 'on'}" x="${x * 10 + 1.2}" y="${y * 10 + 1.2}" width="7.6" height="7.6"/>`)).join('')}</svg>`;
 
 /** kind: solo, table, private or wifi */
 function setup(kind) {
@@ -117,42 +154,71 @@ function setup(kind) {
   const pick = (key, value, html) => `<button data-key="${key}" data-value="${value}" aria-pressed="${String(me[key]) === String(value)}">${html}</button>`;
   show(`<section class="page"><div class="paper"><div class="top"><h2>${title}</h2><button class="link" data-back>Back</button></div>
     ${kind === 'private' ? '<p class="quiet">Only people with the code or link can join.</p>' : kind === 'wifi' ? '<p class="quiet">People on your Wi-Fi will see this room in their list. The code works too.</p>' : ''}
-    ${kind === 'solo' ? `<h3>Opponent</h3><div class="pick" style="--n:3">${RANKS.map((r, i) => pick('rank', i, `<b>${r}</b>${['Makes mistakes', 'Plays soundly', 'Plans ahead'][i]}`)).join('')}</div>` : ''}
-    <h3>Sheet</h3><div class="pick sheets">${DATA.sheetList.map(s => pick('sheet', s.id, `${mini(s)}<b>${s.name}</b>${s.note}`)).join('')}</div>
-    <h3>Blocks</h3><div class="pick">${pick('own', false, '<b>Dealt</b>Fresh, evenly matched hands')}${pick('own', true, `<b>Own sets</b>${kind === 'table' ? 'Your set against a random one' : 'Bring the six you chose'}`)}</div>
-    <br><button class="go" data-start>${kind === 'private' || kind === 'wifi' ? 'Open the room' : 'Start'}</button></div></section>`, () => {
+    ${kind === 'solo' ? `<h3>Opponent</h3><div class="pick" style="--n:3">${RANKS.map((r, i) => pick('rank', i, `<b>${r}</b>${['The starter Spiderlings hand', 'A sound hand of five', "The game's best deck"][i]}`)).join('')}</div>` : ''}
+    <h3>Board</h3><div class="pick boards">${DATA.sheetList.map(s => pick('sheet', s.id, `${mini(s)}<b>${s.name}</b>${s.note}`)).join('')}</div>
+    ${kind === 'private' || kind === 'wifi' ? `<h3>Stones</h3><div class="pick">${pick('own', false, '<b>Dealt</b>Random hands of five')}${pick('own', true, `<b>Your stones</b>Your saved hand against theirs`)}</div>` : ''}
+    <br><button class="go beg" data-start>${kind === 'private' || kind === 'wifi' ? 'Open the room' : 'Change stones'}</button></div></section>`, () => {
     on('[data-back]', () => (kind === 'private' || kind === 'wifi' ? online() : home()));
     on('[data-key]', b => {
       const v = JSON.parse(b.dataset.key === 'sheet' ? `"${b.dataset.value}"` : b.dataset.value);
       save({ [b.dataset.key]: v }); $$(`[data-key=${b.dataset.key}]`).forEach(x => x.setAttribute('aria-pressed', x === b)); sfx.lift();
+      if (b.dataset.key === 'sheet') { const bp = $('.boardpreview'); if (bp) bp.innerHTML = `${mini(DATA.sheets[me.sheet])}<p class="quiet">${DATA.sheets[me.sheet].note}</p>`; }
     });
     on('[data-start]', () => {
-      if (kind === 'solo' || kind === 'table') return startLocal(kind);
+      if (kind === 'solo' || kind === 'table') return deckScreen(kind);
       send({ t: 'create', name: me.name, sheet: me.sheet, ownSets: me.own, nearby: kind === 'wifi', set: me.set });
     });
     if (kind === 'private' || kind === 'wifi') leaveScreen = listen(roomTraffic);
   });
 }
 
-function builder() {
-  let set = [...me.set];
-  show(`<section class="page wide"><div class="paper"><div class="top"><h2>Your set</h2><button class="link" data-back>Back</button></div>
-    <p class="quiet">Pick six skystones with no more than ${DATA.budget} blades between them. Used whenever a game is set to own sets.</p>
-    <div class="case">${DATA.blockList.map(b => `<button data-id="${b.id}" aria-label="${describe(b.id)}. ${cost(b.id)} blades"><span class="slot">${face(b.id, 0)}</span>${b.name} ${cost(b.id)}</button>`).join('')}</div>
-    <div class="budget"><div><div class="meter"><i></i></div><p class="quiet" data-count></p></div><button class="go" data-save>Save set</button></div></div></section>`, () => {
-    const draw = () => {
-      const c = setCost(set);
-      $$('[data-id]').forEach(b => { const o = set.includes(b.dataset.id); if (b.getAttribute('aria-pressed') !== String(o)) { b.setAttribute('aria-pressed', o); $('.slot', b).innerHTML = face(b.dataset.id, o ? 0 : 1); $('.slot', b).className = `slot o${o ? 0 : 1}`; } });
-      $('.meter i').style.transform = `scaleX(${Math.min(1, c / DATA.budget)})`; $('.meter').classList.toggle('over', c > DATA.budget);
-      $('[data-count]').textContent = `${set.length} of ${DATA.hand} stones, ${c} of ${DATA.budget} blades`; $('[data-save]').disabled = !validSet(set);
+/** Change Stones / Your Stones: preview the board, swap stones between the five-stone hand and the collection. */
+function deckScreen(kind) {
+  const board = DATA.sheets[me.sheet];
+  let hand = validSet(me.set) ? [...me.set] : randomSet();
+  let slot = null, pick = null;
+  show(`<section class="page wide deckpage"><div class="paper deckpaper">
+    <div class="top"><h2>${kind === 'builder' ? 'Your Stones' : 'Change Stones'}</h2><button class="link" data-back>Back</button></div>
+    <p class="quiet decklead">${kind === 'builder' ? 'Choose the hand of five skystones you bring to a match. Swap stones any time before you begin.' : 'Preview the board, then tap a stone in your hand and a stone in your collection to swap them.'}</p>
+    <div class="deckgrid">
+      <div class="boardpreview"><h3>${esc(board.name)}</h3>${mini(board)}<p class="quiet">${board.note}</p></div>
+      <div class="handtray"><h3>Your hand</h3><div class="tray" data-tray></div><p class="quiet trayhint" data-trayhint></p></div>
+    </div>
+    <div class="case deckcase" data-case>${DATA.blockList.map(b => `<button data-id="${b.id}" aria-pressed="false" aria-label="${describe(b.id)}"><span class="slot">${face(b.id, null, { plain: true })}</span><span class="sname">${b.name}</span></button>`).join('')}</div>
+    <div class="deckbar"><p class="quiet" data-picked></p>${kind === 'builder' ? '<button class="go" data-save>Save stones</button>' : '<button class="go beg" data-begin>Begin</button>'}</div>
+  </div></section>`, () => {
+    const redraw = () => {
+      $('[data-tray]').innerHTML = hand.map((id, i) => `<button data-slot="${i}" class="traycell ${slot === i ? 'picked' : ''}" aria-pressed="${slot === i}" aria-label="${describe(id)}">${face(id, 0)}</button>`).join('');
+      $$('[data-case] [data-id]').forEach(b => { b.setAttribute('aria-pressed', hand.includes(b.dataset.id)); b.classList.toggle('picked', pick === b.dataset.id); });
+      $('[data-trayhint]').textContent = pick ? `Now choose the hand slot where ${DATA.blocks[pick].name} goes.` : slot !== null ? 'Now choose a stone from your collection to put in that slot.' : 'Tap a stone in your hand, then a stone in your collection (or the other way round).';
+      $('[data-picked]').textContent = pick ? describe(pick) : `${hand.length} of ${DATA.hand} stones chosen`;
+      const s = $('[data-save]'); if (s) s.disabled = !validSet(hand);
     };
-    on('[data-id]', b => {
+    const swapInto = i => {
+      if (pick === null) return;
+      const old = hand[i], at = hand.indexOf(pick);
+      if (at >= 0) hand[at] = old;
+      hand[i] = pick; pick = null; slot = null; sfx.lift();
+    };
+    $('[data-case]').addEventListener('click', e => {
+      const b = e.target.closest('[data-id]'); if (!b) return;
       const id = b.dataset.id;
-      if (set.includes(id)) set = set.filter(x => x !== id);
-      else if (set.length < DATA.hand) set.push(id); else { sfx.nope(); return toast('Six is the limit. Take one out first.'); }
-      sfx.lift(); draw();
+      if (slot !== null) { pick = id; swapInto(slot); }
+      else if (hand.includes(id)) { slot = hand.indexOf(id); pick = null; sfx.lift(); }
+      else { pick = pick === id ? null : id; slot = null; sfx.lift(); }
+      redraw();
     });
-    on('[data-save]', () => { save({ set }); toast('Set saved'); home(); }); on('[data-back]', home); draw();
+    $('[data-tray]').addEventListener('click', e => {
+      const b = e.target.closest('[data-slot]'); if (!b) return;
+      const i = +b.dataset.slot;
+      if (pick !== null) swapInto(i);
+      else { slot = slot === i ? null : i; sfx.lift(); }
+      redraw();
+    });
+    on('[data-back]', () => kind === 'builder' ? home() : setup(kind));
+    on('[data-save]', () => { save({ set: hand }); toast('Stones saved'); home(); });
+    on('[data-begin]', () => { save({ set: hand }); startLocal(kind); });
+    redraw();
   });
 }
 
@@ -179,7 +245,7 @@ function online(problem = '', code = '') {
     $('[data-join]').addEventListener('submit', e => { e.preventDefault(); if (field.value.length === 5) join(field.value); else { field.focus(); bad('Room codes have five letters.'); } });
     const bad = t => { const b = $('[data-bad]'); b.textContent = t; b.hidden = false; sfx.nope(); };
     const rooms = (list, text = 'No open rooms yet. Host one and it appears on nearby devices.') => {
-      $('[data-rooms]').innerHTML = list.map(r => `<li><button data-code="${esc(r.code)}"><span><b>${esc(r.host)}</b>${esc(DATA.sheets[r.sheet].name)}, ${r.ownSets ? 'own sets' : 'dealt'}</span><span>Join</span></button></li>`).join('') || `<li class="note">${text}</li>`;
+      $('[data-rooms]').innerHTML = list.map(r => `<li><button data-code="${esc(r.code)}"><span><b>${esc(r.host)}</b>${esc(DATA.sheets[r.sheet].name)}</span><span>Join</span></button></li>`).join('') || `<li class="note">${text}</li>`;
       on('[data-code]', b => join(b.dataset.code));
     };
     const other = () => { if (net.direct) $('[data-other]').innerHTML = '<br><p class="quiet">Players connect directly to each other, so each device can see the other’s IP address.</p>'; else if (linkBase() !== here) $('[data-other]').innerHTML = `<h3>Open it on another device</h3><div class="share">${qrSVG(linkBase())}<p>Scan this, or visit<br><span class="url">${esc(linkBase())}</span><br>on the same Wi-Fi.</p></div>`; };
@@ -227,10 +293,10 @@ async function copy(text) {
 
 // ------------------------------------------------------------ playing
 function startLocal(kind) {
-  const hands = me.own ? [[...me.set], randomSet()] : deal();
-  const first = game && game.kind === kind ? 1 - game.state.first : Math.floor(Math.random() * 2);
+  const hand = validSet(me.set) ? [...me.set] : randomSet();
+  const hands = kind === 'solo' ? [hand, [...AI_DECKS[me.rank]]] : [hand, randomSet()];
   const tally = game && game.kind === kind ? game.tally : [0, 0];
-  begin({ kind, low: 0, rank: me.rank, names: kind === 'solo' ? [me.name || 'You', RANKS[me.rank]] : ['Ember', 'Azure'], tally, state: newGame({ sheet: me.sheet, hands, first }) });
+  begin({ kind, low: 0, rank: me.rank, names: kind === 'solo' ? [me.name || 'You', RANKS[me.rank]] : ['Azure', 'Ember'], tally, state: newGame({ sheet: me.sheet, hands }) });
 }
 function startOnline(room) {
   const g = game;
@@ -242,75 +308,88 @@ function startOnline(room) {
 }
 
 const mine = () => !game.state.over && !game.busy && !game.pending && (game.kind === 'table' || game.state.turn === game.low);
-const label = i => { const c = game.state.board[i], s = game.state, at = `Row ${Math.floor(i / s.w) + 1}, column ${i % s.w + 1}`;
-  return s.kinds[i] === '#' ? `${at}, rubble` : c ? `${at}, ${INKS[c.o]} ${describe(c.b, c.r, s.kinds[i] === 'w' ? 1 : 0)}` : `${at}, empty${{ w: ' crystal well', v: ' rune ward' }[s.kinds[i]] || ''}`; };
-const KIND = { w: '<svg class="kind" viewBox="0 0 100 100" aria-hidden="true"><path class="pool" d="M50 8L82 50L50 92L18 50Z"/><path class="shine" d="M50 20L50 80M36 38L64 62" fill="none"/><text x="50" y="58">+1</text></svg>',
-  v: '<svg class="kind" viewBox="0 0 100 100" aria-hidden="true"><path class="shine" d="M50 16A34 34 0 1 1 49.9 16ZM50 26V74M28 40L72 60M72 40L28 60" fill="none"/></svg>' };
+const label = i => {
+  const c = game.state.board[i], s = game.state, at = `Row ${Math.floor(i / s.w) + 1}, column ${i % s.w + 1}`, k = s.kinds[i];
+  if (k === BLOCK) return `${at}, broken block`;
+  const el = elementAt(s, i);
+  if (c && c.block) return `${at}, broken block`;
+  if (c) return `${at}, ${INKS[c.o]} ${describe(c.b)}`;
+  return `${at}, empty${el ? ` ${ELEMENT[el].name} square` : ''}`;
+};
 
 function begin(g) {
-  const s = g.state, top = 1 - g.low;
+  const s = g.state, top = 1 - g.low, you = g.low;
   const stale = game; if (stale) stale.dead = true;
-  game = Object.assign(g, { held: null, rot: 0, busy: false, pending: false, chain: Promise.resolve() });
-  const side = (o, cls) => `<div class="side ${cls} o${o}" data-side="${o}"><div class="who"><span class="name">${esc(g.names[o])}</span><span class="turns"></span></div>
-    <div class="hand">${s.hands[o].map((h, i) => `<button data-owner="${o}" data-slot="${i}" class="${h.used ? 'used' : ''}" aria-label="${describe(h.b)}">${face(h.b, o)}</button>`).join('')}</div></div>`;
+  game = Object.assign(g, { held: null, busy: false, pending: false, chain: Promise.resolve() });
+  const side = (o, cls) => {
+    const open = g.kind === 'table' || o === you;
+    const hand = s.hands[o].map((h, i) => open
+      ? `<button data-owner="${o}" data-slot="${i}" class="${h.used ? 'used' : ''}" aria-label="${describe(h.b)}">${face(h.b, o)}</button>`
+      : `<span class="back ${h.used ? 'used' : ''}" aria-hidden="true"></span>`).join('');
+    return `<div class="side ${cls} o${o}" data-side="${o}"><div class="who"><span class="name">${esc(g.names[o])}</span></div><div class="hand">${hand}</div></div>`;
+  };
+  const cells = s.board.map((c, i) => {
+    const k = s.kinds[i], isBlock = k === BLOCK, elem = ELEMENT_KEYS[k];
+    const inner = (isBlock ? BLOCK_ICON : elem ? elemIcon(k) : '') + (c ? (c.block ? `<span class="stack broken">${BLOCK_ICON}</span>` : stack(c)) : '');
+    return `<button class="cell ${isBlock ? 'void' : ''} ${elem ? 'elemcell' : ''} ${c ? 'full' : ''}" data-cell="${i}" ${isBlock ? 'disabled' : ''}>${inner}</button>`;
+  }).join('');
   show(`<section class="game" style="--cols:${s.w};--rows:${s.h}">
     <header class="bar"><button class="icon" data-leave aria-label="Leave game"><svg viewBox="0 0 24 24"><path d="M15 4L7 12L15 20"/></svg></button>
       <div class="tallyline"><i class="o${g.low}" style="--from:right"></i><div class="n"><span class="o${g.low}" data-n="${g.low}">0</span><span class="o${top}" data-n="${top}">0</span></div><i class="o${top}" style="--from:left"></i></div>
       <button class="icon" data-menu aria-label="Settings and rules"><svg viewBox="0 0 24 24"><path d="M4 6H20M4 12H20M4 18H20"/></svg></button></header>
+    <div class="banner"><p data-hint></p></div>
     ${side(top, 'foe')}
-    <div class="bed"><div class="grid">${s.board.map((c, i) => `<button class="cell ${s.kinds[i] === '#' ? 'void' : ''} ${s.kinds[i] === 'v' ? 'varnished' : ''} ${c ? 'full' : ''}" data-cell="${i}" ${s.kinds[i] === '#' ? 'disabled' : ''}>${KIND[s.kinds[i]] || ''}${c ? stack(c, s.kinds[i]) : ''}</button>`).join('')}</div></div>
-    ${side(g.low, 'me')}
-    <div class="tools"><button class="btn" data-turn>${TURN}Turn</button><p data-hint></p>${g.kind === 'online' ? '<button class="btn" data-say>Say</button>' : ''}</div></section>`, () => {
+    <div class="bed">${lattice()}<div class="grid">${cells}</div></div>
+    ${side(you, 'me')}
+    <div class="tools">${g.kind === 'online' ? '<button class="btn" data-say>Say</button>' : ''}<button class="btn" data-result hidden>Result</button></div></section>`, () => {
     controls();
     if (g.kind === 'online') leaveScreen = listen(m => { g.chain = g.chain.then(() => { if (!g.dead && game === g) return traffic(m); }).catch(console.error); });
     refresh(); computer();
   });
 }
-const stack = (c, kind) => `<span class="stack o${c.o}">${face(c.b, c.o, { rot: c.r, bonus: kind === 'w' ? 1 : 0 })}</span>`;
+const stack = c => `<span class="stack o${c.o}">${face(c.b, c.o)}</span>`;
 
 function refresh() {
-  const g = game, s = g.state, n = score(s), total = [...s.kinds].filter(x => x !== '#').length;
-  $$('.tallyline i').forEach((el, i) => el.style.setProperty('--v', n[i ? 1 - g.low : g.low] / total));
+  const g = game, s = g.state, n = score(s), total = [...s.kinds].filter(x => x !== BLOCK).length;
+  $$('.tallyline i').forEach((el, i) => el.style.setProperty('--v', total ? n[i ? 1 - g.low : g.low] / total : 0));
   $$('[data-n]').forEach(el => { el.textContent = n[el.dataset.n]; });
   $$('[data-side]').forEach(el => {
-    const o = +el.dataset.side, active = !s.over && s.turn === o; el.classList.toggle('active', active);
-    const left = s.turns[o] - (active && g.held !== null ? g.rot : 0);
-    $('.turns', el).innerHTML = `${TURN}<span>${left} turn${left === 1 ? '' : 's'} left</span>`;
+    const o = +el.dataset.side; el.classList.toggle('active', !s.over && s.turn === o);
+    $$('.back', el).forEach((bk, i) => bk.classList.toggle('used', s.hands[o][i].used));
   });
   $$('.hand button').forEach(b => {
     const o = +b.dataset.owner, i = +b.dataset.slot, h = s.hands[o][i], held = mine() && s.turn === o && g.held === i;
-    b.classList.toggle('used', h.used); b.classList.toggle('held', held); b.disabled = h.used || !mine() || s.turn !== o;
-    b.setAttribute('aria-pressed', held); b.setAttribute('aria-label', describe(h.b, held ? g.rot : 0)); $('svg', b).style.rotate = `${held ? g.rot * 90 : 0}deg`;
+    b.classList.toggle('used', h.used); b.classList.toggle('held', held);
+    b.disabled = h.used || !mine() || s.turn !== o || (g.kind !== 'table' && o !== g.low);
+    b.setAttribute('aria-pressed', held); b.setAttribute('aria-label', describe(h.b));
   });
   $('.grid').classList.toggle('can', g.held !== null && mine());
   $$('[data-cell]').forEach(el => el.setAttribute('aria-label', label(+el.dataset.cell)));
-  $('[data-turn]').disabled = !mine() || g.held === null || s.turns[s.turn] === 0;
   const other = g.names[1 - g.low];
   $('[data-hint]').textContent = s.over ? 'The board is full.'
     : g.kind === 'online' && !net.up ? 'Connection lost. Reconnecting…'
     : g.kind === 'online' && !g.here[1 - g.low] ? `${other} lost connection. Holding their seat for two minutes.`
-    : !mine() ? (g.kind === 'solo' || g.kind === 'online') && s.turn !== g.low ? `${other} is choosing.` : ''
-    : g.held === null ? `${g.kind === 'table' ? `${INKS[s.turn]}: pick` : 'Pick'} a stone to set.` : 'Choose a square, or drag it there.';
+    : !mine() ? (g.kind === 'solo' || g.kind === 'online') && s.turn !== g.low ? `${other} is choosing…` : ''
+    : g.held === null ? (g.kind === 'table' ? `${g.names[s.turn]}: play a stone.` : 'Your turn. Play a stone.') : 'Choose a square for your stone.';
 }
 
-function hold(slot) { const g = game; if (!mine()) return; if (g.held === slot) { g.held = null; } else { g.held = slot; sfx.lift(); } g.rot = 0; clearPreview(); refresh(); }
-function turnHeld() {
-  const g = game; if (!mine() || g.held === null) return;
-  const max = Math.min(3, g.state.turns[g.state.turn]); if (!max) { sfx.nope(); return; }
-  g.rot = g.rot >= max ? 0 : g.rot + 1; sfx.turn(); refresh(); if (g.over !== undefined) preview(g.over);
+function hold(slot) {
+  const g = game; if (!mine() || g.state.turn !== g.low && g.kind !== 'table') return;
+  if (g.held === slot) g.held = null; else { g.held = slot; sfx.lift(); }
+  clearPreview(); refresh();
 }
 function clearPreview() { $$('.ghost').forEach(x => x.remove()); $$('.threat').forEach(x => x.classList.remove('threat')); }
 function preview(cell) {
   const g = game; clearPreview(); g.over = cell;
-  if (cell === undefined || g.held === null || !mine() || !legal(g.state, { slot: g.held, rot: g.rot, cell })) return;
+  if (cell === undefined || g.held === null || !mine() || !legal(g.state, { slot: g.held, rot: 0, cell })) return;
   const s = g.state, b = s.hands[s.turn][g.held].b;
-  $(`[data-cell="${cell}"]`).insertAdjacentHTML('beforeend', `<span class="ghost o${s.turn}">${face(b, s.turn, { rot: g.rot, bonus: s.kinds[cell] === 'w' ? 1 : 0 })}</span>`);
-  for (const t of captures(s, cell, b, g.rot, s.turn)) $(`[data-cell="${t.cell}"]`).classList.add('threat');
+  $(`[data-cell="${cell}"]`).insertAdjacentHTML('beforeend', `<span class="ghost o${s.turn}">${face(b, s.turn)}</span>`);
+  for (const t of captures(s, cell, b, 0, s.turn)) $(`[data-cell="${t.cell}"]`).classList.add('threat');
 }
 function setAt(cell) {
   const g = game; if (!mine()) return;
-  if (g.held === null) { if (!g.state.board[cell]) toast('Pick a stone from your hand first.'); return; }
-  const move = { slot: g.held, rot: g.rot, cell };
+  if (g.held === null) { if (!g.state.board[cell] && g.state.kinds[cell] !== BLOCK) toast('Pick a stone from your hand first.'); return; }
+  const move = { slot: g.held, rot: 0, cell };
   if (!legal(g.state, move)) { sfx.nope(); return; }
   clearPreview(); g.over = undefined;
   if (g.kind === 'online') { if (!net.up) return toast('Reconnecting. Try again in a moment.'); g.pending = true; send({ t: 'move', ...move, seq: g.state.seq }); return refresh(); }
@@ -334,10 +413,10 @@ function controls() {
       if (!drag.ghost) {
         if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 9) return;
         if (g.held !== drag.slot) hold(drag.slot);
-        drag.ghost = document.createElement('div'); drag.ghost.className = `fly o${g.state.turn}`; drag.size = $('[data-cell]').offsetWidth * 0.92;
-        drag.ghost.style.cssText = `width:${drag.size}px;height:${drag.size}px`; drag.ghost.innerHTML = face(g.state.hands[g.state.turn][drag.slot].b, g.state.turn, { rot: g.rot }); document.body.append(drag.ghost); drag.el.style.opacity = 0.25;
+        drag.ghost = document.createElement('div'); drag.ghost.className = `fly o${g.state.turn}`; drag.size = $('[data-cell]').offsetWidth * 0.86;
+        drag.ghost.style.cssText = `width:${drag.size}px;height:${drag.size}px`; drag.ghost.innerHTML = face(g.state.hands[g.state.turn][drag.slot].b, g.state.turn); document.body.append(drag.ghost); drag.el.style.opacity = 0.25;
       }
-      const lift = e.pointerType === 'mouse' ? 0.5 : 0.8; // keep the block clear of a finger
+      const lift = e.pointerType === 'mouse' ? 0.5 : 0.8; // keep the stone clear of a finger
       drag.ghost.style.transform = `translate(${e.clientX - drag.size / 2}px,${e.clientY - drag.size * lift}px)`;
       const c = cellAt(e); if (c !== g.over) preview(c);
     } else if (e.pointerType === 'mouse' && g.held !== null) { const c = cellAt(e); if (c !== g.over) preview(c); }
@@ -347,30 +426,30 @@ function controls() {
     const d = drag; drag = null; if (!d.ghost) return;
     d.ghost.remove(); d.el.style.opacity = ''; swallow = true; setTimeout(() => { swallow = false; }, 60);
     const c = e.type === 'pointerup' ? cellAt(e) : undefined;
-    if (c !== undefined && legal(g.state, { slot: d.slot, rot: g.rot, cell: c })) { g.flyFrom = d.ghostRect = { x: e.clientX, y: e.clientY, size: d.size }; setAt(c); } else preview(undefined);
+    if (c !== undefined && legal(g.state, { slot: d.slot, rot: 0, cell: c })) { g.flyFrom = { x: e.clientX, y: e.clientY }; setAt(c); } else preview(undefined);
   };
   root.addEventListener('pointerup', end); root.addEventListener('pointercancel', end);
   root.addEventListener('focusin', e => { const c = e.target.closest('[data-cell]'); if (c && c.matches(':focus-visible')) preview(+c.dataset.cell); });
-  on('[data-turn]', turnHeld); on('[data-leave]', askLeave); on('[data-menu]', menu);
+  on('[data-leave]', askLeave); on('[data-menu]', menu); on('[data-result]', finishAgain);
   on('[data-say]', () => { const d = dialog(`<h2>Say something</h2><div class="says">${SAYINGS.map((t, i) => `<button class="btn" data-i="${i}">${t}</button>`).join('')}</div>`); on('[data-i]', b => { send({ t: 'react', i: +b.dataset.i }); d.close(); }, d); });
 }
 addEventListener('keydown', e => {
   if (!game || !$('.game') || document.querySelector('dialog') || e.metaKey || e.ctrlKey || e.altKey) return;
-  const s = game.state, at = document.activeElement?.dataset?.cell;
-  if (e.key === 'r' || e.key === 'R') turnHeld();
-  else if (e.key === 'Escape') { if (game.held !== null) hold(game.held); }
-  else if (/^[1-6]$/.test(e.key) && mine()) { const i = e.key - 1; if (!s.hands[s.turn][i].used) hold(i); }
+  const s = game.state;
+  if (e.key === 'Escape') { if (game.held !== null) hold(game.held); }
+  else if (/^[1-5]$/.test(e.key) && mine()) { const i = e.key - 1; const o = game.kind === 'table' ? s.turn : game.low; if (s.hands[o][i] && !s.hands[o][i].used) hold(i); }
   else if (e.key.startsWith('Arrow')) {
-    e.preventDefault(); const [dx, dy] = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+    e.preventDefault(); const at = document.activeElement?.dataset?.cell;
+    const [dx, dy] = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
     let x = at === undefined ? 0 : at % s.w, y = at === undefined ? 0 : Math.floor(at / s.w); if (at !== undefined) { x += dx; y += dy; }
     while (x >= 0 && y >= 0 && x < s.w && y < s.h) { const c = $(`[data-cell="${y * s.w + x}"]`); if (!c.disabled) { c.focus({ focusVisible: true }); preview(y * s.w + x); break; } x += dx || (at === undefined ? 1 : 0); y += dy; }
   }
 });
 
 /** Flips a captured stone to its new owner's colours, starting from the side it was attacked from. */
-async function overprint(cell, id, rot, owner, dir, bonus) {
+async function overprint(cell, id, owner, dir) {
   const holder = $('.stack', cell); if (!holder) return;
-  const next = document.createElement('span'); next.className = `o${owner}`; next.style.cssText = 'position:absolute;inset:0'; next.innerHTML = face(id, owner, { rot, bonus });
+  const next = document.createElement('span'); next.className = `o${owner}`; next.style.cssText = 'position:absolute;inset:0'; next.innerHTML = face(id, owner);
   const roller = document.createElement('span'); roller.className = `roller ${dir % 2 ? 'h' : 'v'} o${owner}`;
   holder.append(next); cell.append(roller); cell.style.zIndex = 3;
   const from = ['inset(100% 0 0 0)', 'inset(0 100% 0 0)', 'inset(0 0 100% 0)', 'inset(0 0 0 100%)'][dir];
@@ -383,30 +462,40 @@ async function overprint(cell, id, rot, owner, dir, bonus) {
 
 /** Plays a move with its animation. `after` is the server's position, when there is one. */
 async function perform(move, after, tally, status) {
-  const g = game, s = g.state, o = s.turn, b = s.hands[o][move.slot].b, bonus = s.kinds[move.cell] === 'w' ? 1 : 0;
-  g.busy = true; const src = $(`.hand [data-owner="${o}"][data-slot="${move.slot}"]`), cell = $(`[data-cell="${move.cell}"]`);
-  const a = src.getBoundingClientRect(), z = cell.getBoundingClientRect(), drop = g.flyFrom; g.flyFrom = null; g.held = null;
+  const g = game, s = g.state, o = s.turn, b = s.hands[o][move.slot].b;
+  g.busy = true; const src = s.hands[o].findIndex((h, i) => i === move.slot), owner = o, cell = $(`[data-cell="${move.cell}"]`);
+  const button = g.kind === 'table' || o === g.low ? $(`.hand [data-owner="${o}"][data-slot="${move.slot}"]`) : null;
+  const a = (button || cell).getBoundingClientRect(), z = cell.getBoundingClientRect(), drop = g.flyFrom; g.flyFrom = null; g.held = null;
+  const shatters = breaks(s, move.cell, b), squareEl = elementAt(s, move.cell);
   const taken = play(s, move);
-  const fly = document.createElement('div'); fly.className = `fly o${o}`; fly.style.cssText = `width:${z.width}px;height:${z.height}px`; fly.innerHTML = face(b, o, { rot: move.rot, bonus }); document.body.append(fly);
-  src.classList.add('used'); clearPreview();
-  const start = drop ? { x: drop.x - z.width / 2, y: drop.y - z.height / 2, k: 0.95 } : { x: a.x + a.width / 2 - z.width / 2, y: a.y + a.height / 2 - z.height / 2, k: a.width / z.width };
+  const fly = document.createElement('div'); fly.className = `fly o${o}`; fly.style.cssText = `width:${z.width * 0.86}px;height:${z.width * 0.86}px`; fly.innerHTML = face(b, o); document.body.append(fly);
+  button?.classList.add('used'); clearPreview();
+  const start = drop ? { x: drop.x - z.width * 0.43, y: drop.y - z.width * 0.43, k: 0.95 } : { x: a.x + a.width / 2 - z.width * 0.43, y: a.y + a.height / 2 - z.width * 0.43, k: a.width / (z.width * 0.86) };
   const to = (x, y, k) => ({ transform: `translate(${x}px,${y}px) scale(${k})` });
   const time = calm.matches ? 1 : drop ? 200 : 400;
-  await ended(fly.animate([to(start.x, start.y, start.k), { ...to(z.x, z.y, 1.24), offset: 0.7, easing: 'cubic-bezier(.7,0,1,1)' }, to(z.x, z.y, 1)], { duration: time, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }), time);
+  await ended(fly.animate([to(start.x, start.y, start.k), { ...to(z.x + z.width * 0.07, z.y + z.width * 0.07, 1.22), offset: 0.7, easing: 'cubic-bezier(.7,0,1,1)' }, to(z.x + z.width * 0.07, z.y + z.width * 0.07, 1)], { duration: time, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'both' }), time);
   fly.remove(); if (g.dead) return;
-  cell.classList.add('full'); cell.insertAdjacentHTML('beforeend', stack({ b, r: move.rot, o }, s.kinds[move.cell]));
-  sfx.press(); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(14);
-  if (!calm.matches) {
-    $('.stack', cell).animate([{ transform: 'scale(1.06,.9)' }, { transform: 'scale(.97,1.04)' }, { transform: 'none' }], 200);
-    $('.bed').animate([{ transform: 'translateY(4px)' }, { transform: 'translateY(-2px)' }, { transform: 'none' }], 170);
+  cell.classList.add('full');
+  if (shatters) {
+    cell.insertAdjacentHTML('beforeend', `<span class="stack broken">${BLOCK_ICON}</span>`);
+    sfx.press(); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(18);
+    if (!calm.matches) { $('.stack.broken', cell).animate([{ transform: 'scale(1.1) rotate(-6deg)' }, { transform: 'scale(.94) rotate(4deg)' }, { transform: 'none' }], 260); $('.bed').animate([{ transform: 'translate(3px,2px)' }, { transform: 'translate(-3px,-1px)' }, { transform: 'none' }], 220); }
+  } else {
+    cell.insertAdjacentHTML('beforeend', stack({ b, o }));
+    sfx.press(); if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(14);
+    if (!calm.matches) {
+      $('.stack', cell).animate([{ transform: 'scale(1.06,.9)' }, { transform: 'scale(.97,1.04)' }, { transform: 'none' }], 200);
+      $('.bed').animate([{ transform: 'translateY(4px)' }, { transform: 'translateY(-2px)' }, { transform: 'none' }], 170);
+    }
   }
   refresh();
   if (taken.length) {
     await wait(130);
-    await Promise.all(taken.map(async (t, i) => { await wait(i * 120); const v = s.board[t.cell]; sfx.roll(i); await overprint($(`[data-cell="${t.cell}"]`), v.b, v.r, o, t.dir, s.kinds[t.cell] === 'w' ? 1 : 0); }));
+    await Promise.all(taken.map(async (t, i) => { await wait(i * 120); const v = s.board[t.cell]; sfx.roll(i); await overprint($(`[data-cell="${t.cell}"]`), v.b, o, t.dir); }));
   }
   if (g.dead) return;
-  announce(`${g.names[o]} set ${DATA.blocks[b].name}${taken.length ? ` and took ${taken.map(t => DATA.blocks[s.board[t.cell].b].name).join(', ')}` : ''}.`);
+  announce(shatters ? `${g.names[o]}'s ${DATA.blocks[b].name} shattered on the ${ELEMENT[squareEl].name} square.`
+    : `${g.names[o]} set ${DATA.blocks[b].name}${taken.length ? ` and claimed ${taken.map(t => DATA.blocks[s.board[t.cell].b].name).join(', ')}` : ''}.`);
   if (after) g.state = after;
   if (status) g.status = status;
   g.busy = false; g.pending = false;
@@ -442,15 +531,17 @@ function finish() {
   const title = w < 0 ? 'Stalemate' : g.kind === 'table' ? `${INKS[w]} wins` : won ? 'You win' : `${esc(g.names[w])} wins`;
   if (w >= 0) (g.kind === 'table' || won ? sfx.win : sfx.lose)();
   announce(`${title}. ${n[g.low]} to ${n[1 - g.low]}.`);
+  const beaten = g.kind === 'solo' && won ? s.hands[1 - g.low].map(h => h.b)[0] : null;
+  const reward = beaten && DATA.blocks[beaten] ? `<div class="reward"><span class="rw-face face">${blockSVG(beaten, 0, { plain: true })}</span><p><small>STONE COLLECTED</small><b>${esc(DATA.blocks[beaten].name)}</b></p></div>` : '';
   const d = dialog(`<div class="verdict ${w < 0 ? '' : `o${w}`}"><h2>${title}</h2><p class="count">${n[g.low]} - ${n[1 - g.low]}</p>
-    <p>${level && w >= 0 ? `Level on stones. ${esc(g.names[w])} kept more quarter-turns.` : level ? 'Level on stones and on quarter-turns.' : ''}</p>
+    ${level && w < 0 ? '<p>Level on stones.</p>' : ''}${reward}
     <p class="quiet">${esc(g.names[g.low])} ${g.tally[g.low]}, ${esc(g.names[1 - g.low])} ${g.tally[1 - g.low]} this session</p><br>
-    <button class="go" data-again>${g.kind === 'online' ? 'Rematch' : 'Play again'}</button><button class="go alt" data-home>${g.kind === 'online' ? 'Leave room' : 'Back to menu'}</button><br><p class="quiet" data-vote></p><button class="link" data-look>Look at the board</button></div>`, { stay: true });
+    <button class="go beg" data-again>${g.kind === 'online' ? 'Rematch' : 'Play again'}</button><button class="go alt" data-home>${g.kind === 'online' ? 'Leave room' : 'Back to menu'}</button><br><p class="quiet" data-vote></p><button class="link" data-look>Look at the board</button></div>`, { stay: true });
   on('[data-again]', b => { if (g.kind !== 'online') return startLocal(g.kind); send({ t: 'rematch' }); b.disabled = true; $('[data-vote]', d).textContent = `Waiting for ${g.names[1 - g.low]}.`; }, d);
   on('[data-home]', quit, d);
-  on('[data-look]', () => { d.close(); $('[data-hint]').textContent = 'The board is full.'; const t = $('[data-turn]'); t.outerHTML = '<button class="btn" data-result>Result</button>'; on('[data-result]', finishAgain); }, d);
+  on('[data-look]', () => { d.close(); $('[data-hint]').textContent = 'The board is full.'; $('[data-result]').hidden = false; }, d);
 }
-function finishAgain() { const b = $('[data-result]'); b.outerHTML = `<button class="btn" data-turn disabled>${TURN}Turn</button>`; const s = prefs.sound; prefs.sound = false; finish(); prefs.sound = s; }
+function finishAgain() { const b = $('[data-result]'); if (b) b.hidden = true; const s = prefs.sound; prefs.sound = false; finish(); prefs.sound = s; }
 
 function quit() { const g = game; if (g) g.dead = true; if (g?.kind === 'online') { send({ t: 'leave' }); seat.set(null); game = null; return online(); } home(); }
 function askLeave() {

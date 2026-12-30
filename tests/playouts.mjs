@@ -8,10 +8,10 @@ let seed = 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 214748364
 if (mode === 'parity') {
   const games = [];
   for (let g = 0; g < 400; g++) {
-    const sheet = DATA.sheetList[g % 4].id, hands = deal(rnd), first = g % 2;
+    const sheet = DATA.sheetList[g % DATA.sheetList.length].id, hands = deal(rnd), first = g % 2;
     const s = newGame({ sheet, hands, first }), log = [];
     while (!s.over) {
-      let m; do { m = { slot: Math.floor(rnd() * 6), rot: Math.floor(rnd() * 4), cell: Math.floor(rnd() * s.board.length) }; } while (!legal(s, m));
+      let m; do { m = { slot: Math.floor(rnd() * DATA.hand), rot: 0, cell: Math.floor(rnd() * s.board.length) }; } while (!legal(s, m));
       log.push({ move: m, taken: play(s, m), after: JSON.parse(JSON.stringify(s)) });
     }
     games.push({ sheet, hands, first, log, winner: winner(s) });

@@ -1,6 +1,6 @@
 // Network first, so updates always arrive; the saved copy only serves solo play when offline.
-const CACHE = 'skystones-2';
-const FILES = ['./', 'style.css', 'data.json', 'fonts/skystone.ttf', 'icon.svg', 'icon.png', 'manifest.webmanifest',
+const CACHE = 'skystones-3';
+const FILES = ['./', 'style.css', 'data.json', 'nebula.png', 'fonts/skystone.ttf', 'fonts/Sniglet-Regular.ttf', 'fonts/Sniglet-ExtraBold.ttf', 'icon.svg', 'icon.png', 'manifest.webmanifest',
   ...['app', 'engine', 'ai', 'art', 'audio', 'net', 'link-server', 'link-peer', 'qr'].map(f => `js/${f}.js`),
 
   'skystones/skystone-lance-1001.png', 'skystones/skystone-lance-2002.png', 'skystones/skystone-lance-3003.png',

@@ -24,17 +24,16 @@ function nums(n, dir, rot, gold) {
 }
 
 /** One Skystone. `bonus` (from a crystal well) adds a blade to every side and shows a golden +1 seal. */
-export function blockSVG(id, owner, { bonus = 0, rot = 0 } = {}) {
+export function blockSVG(id, owner, { bonus = 0, rot = 0, plain = false } = {}) {
   const block = DATA.blocks[id], sides = block.sides;
   const numbers = sides.map((n, d) => nums(n + bonus, d, rot, bonus)).join('');
   const well = bonus ? `<g class="wellmark"><circle cx="90" cy="90" r="9" fill="url(#gg)" stroke="#6b4210" stroke-width="1.8"/>`
     + `<text x="90" y="94" text-anchor="middle" transform="rotate(${-rot * 90} 90 90)">+1</text></g>` : '';
-  return `<svg class="block o${owner}" viewBox="0 0 120 120" aria-hidden="true"><defs>`
+  return `<svg class="block ${plain ? 'plain' : `o${owner}`}" viewBox="0 0 120 120" aria-hidden="true"><defs>`
     + `<linearGradient id="gg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3a8"/><stop offset="1" stop-color="#e8a52a"/></linearGradient>`
     + `</defs>`
     + `<image class="art" href="skystones/${block.art}" x="0" y="0" width="120" height="120" preserveAspectRatio="xMidYMid meet"/>`
-    + `<path class="rim" d="M22 13.6H98L106.4 20V100L98 106.4H22L13.6 100V20Z"/>`
-    + `<path class="gem" d="M17 19.5L22.5 25L17 30.5L11.5 25ZM103 19.5L108.5 25L103 30.5L97.5 25ZM17 89.5L22.5 95L17 100.5L11.5 95ZM103 89.5L108.5 95L103 100.5L97.5 95Z"/>`
+    + (plain ? '' : `<rect class="rim" x="15" y="15" width="90" height="90" rx="13"/>`)
     + well + numbers + `</svg>`;
 }
 export const describe = (id, rot = 0, bonus = 0) => {
