@@ -2,7 +2,7 @@ import json, subprocess, sys, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-import rules
+import rules, server
 JSC = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc")
 
 
@@ -108,6 +108,12 @@ class Rules(unittest.TestCase):
                 self.assertEqual(rules.play(s, m["slot"], m["rot"], m["cell"]), step["taken"])
                 self.assertEqual(s, step["after"])
             self.assertEqual(rules.winner(s), g["winner"])
+
+    @unittest.skipUnless(JSC.exists(), "needs macOS JavaScriptCore")
+    def test_ratings(self):
+        reach = json.dumps([server.reach(s) for s in (0, 0.999, 1, 30.5)])
+        done = subprocess.run([str(JSC), "-m", "tests/ranked.mjs", "--", reach], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual((done.stdout + done.stderr).strip(), "ok")
 
 
 if __name__ == "__main__":

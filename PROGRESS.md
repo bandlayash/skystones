@@ -102,3 +102,14 @@ sound and name change.
 - [x] References used: darkSpyro Skystones archive, screenshots of Giants Skystones (SuperSoluce walkthrough,
       Skylanders wiki "Skystones Giants" collection screen), wiki/IGN/GameFAQs rule descriptions; GiantsRecomp
       and CoreOfLight were checked (recompilation projects, no game data in repo).
+
+## Session 4 — ranked matches
+- [x] **Ranked match** mode modelled on the rated mode of Krillion's Puffer Party: a search near your rating, ratings
+      beside both names, the change shown after the match, and "Previous ranked game" when you come back after leaving.
+- [x] `public/js/ranked.js`: Elo (start 1200, K 40 for ten games then 24, floor 100) and the record in `localStorage`.
+      A match is written down as open when it starts, so closing the tab still counts as a loss.
+- [x] Works both ways: `server.py` has a queue; on the static site players meet at `skystones-ranked-0..4` on PeerJS.
+- [x] 45-second turn clock and a one-minute absence limit, ranked only. No rematch: each match is a new search.
+- [x] Own stones rather than dealt hands: in 270 simulated games each, the best AI beat the middle one 65%-6% with equal
+      strong hands, against 45%-24% with random hands.
+- Limit: ratings are kept by each player's browser, so they can't be trusted enough for a public leaderboard.

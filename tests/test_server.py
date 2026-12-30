@@ -142,6 +142,77 @@ class Net(unittest.IsolatedAsyncioTestCase):
         self.game.rooms[va["code"]].seats[1].away_since = time.monotonic() - 999
         self.game.sweep(); self.assertEqual((await a.get("closed"))["who"], "Bo")
 
+    async def ranked(self, ra=1200, rb=1200):
+        a, b = await self.peer(), await self.peer()
+        for p, r in ((a, ra), (b, rb)):
+            p.send(t="queue", name=f"P{r}", card={"rating": r, "games": 3, "id": f"id{id(p)}"}); await p.get("queued")
+        return a, b
+
+    async def test_ranked_match_plays_once(self):
+        a, b = await self.ranked(1200, 1300)
+        self.assertTrue((sa := await a.get("seat"))["ranked"]); va, vb = await a.get("room"), await b.get("room")
+        self.assertEqual((va["you"], vb["you"], va["ownSets"], va["nearby"]), (0, 1, True, False))
+        self.assertEqual(va["ranked"], [{"rating": 1200, "games": 3}, {"rating": 1300, "games": 3}])
+        self.assertTrue(44000 < va["clock"] <= 45000); self.assertEqual(self.game.queue, {})
+        s = va["state"]
+        while not s["over"]:
+            sl, c = next((sl, c) for sl in range(5) for c in range(9) if rules.legal(s, sl, 0, c))
+            (a if s["turn"] == 0 else b).send(t="move", slot=sl, rot=0, cell=c, seq=s["seq"])
+            m = await a.get("move"); s = m["state"]
+        self.assertIsNone(m["clock"])
+        a.send(t="rematch"); b.send(t="rematch"); a.send(t="leave")
+        self.assertEqual((await b.get("closed"))["lost"], 0)
+        self.assertEqual((self.game.rooms, self.game.ended), ({}, {}))      # finished matches aren't forfeits
+
+    async def test_ranked_asking_twice_keeps_the_match(self):
+        a, b = await self.ranked(); v = await b.get("room")
+        b.send(t="queue", name="B", card={"rating": 1200, "games": 0, "id": "b"}); await asyncio.sleep(0.1)
+        self.assertEqual((list(self.game.rooms), self.game.queue), ([v["code"]], {}))
+
+    async def test_ranked_search_widens(self):
+        a, b = await self.ranked(1200, 1500)
+        self.assertEqual(len(self.game.queue), 2)
+        next(iter(self.game.queue.values())).since -= 6; self.game.pulse()
+        self.assertEqual(len(self.game.queue), 2)
+        next(iter(self.game.queue.values())).since -= 3; self.game.pulse()
+        self.assertEqual((await a.get("room"))["code"], (await b.get("room"))["code"])
+
+    async def test_ranked_picks_nearest_and_never_yourself(self):
+        ps = [await self.peer() for _ in range(4)]
+        for p, r, who in zip(ps, (1200, 1200, 1600, 1250), ("me", "me", "far", "near")):
+            p.send(t="queue", name=who, card={"rating": r, "games": 0, "id": who}); await p.get("queued")
+        self.assertEqual([x["name"] for x in (await ps[0].get("room"))["players"]], ["me", "near"])
+        self.assertEqual(sorted(w.name for w in self.game.queue.values()), ["far", "me"])
+        ps[1].send(t="unqueue"); ps[2].w.close(); await asyncio.sleep(0.1)
+        self.assertEqual(self.game.queue, {})
+
+    async def test_ranked_clock_runs_out(self):
+        a, b = await self.ranked(); v = await a.get("room"); room = self.game.rooms[v["code"]]
+        room.turn_at -= 46; self.game.pulse(); self.assertIn(v["code"], self.game.rooms)
+        room.turn_at -= 2; self.game.pulse()
+        for p in (a, b):
+            m = await p.get("closed"); self.assertEqual((m["lost"], m["why"], m["code"]), (v["state"]["turn"], "time", v["code"]))
+
+    async def test_ranked_forfeit_reaches_an_offline_player(self):
+        a, b = await self.ranked(); seat = await b.get("seat"); await b.get("room"); b.w.close(); await a.get("presence")
+        a.send(t="leave"); await asyncio.sleep(0.1)
+        c = await self.peer(); c.send(t="resume", code=seat["code"], token="wrong"); await c.get("refused")
+        c.send(t="resume", code=seat["code"], token=seat["token"]); m = await c.get("closed")
+        self.assertEqual((m["lost"], m["why"]), (0, "left"))
+
+    async def test_ranked_absence_loses_after_a_minute(self):
+        a, b = await self.ranked(); v = await a.get("room"); b.w.close(); await a.get("presence")
+        gone = self.game.rooms[v["code"]].seats[1]
+        gone.away_since -= 58; self.game.sweep(); self.assertIn(v["code"], self.game.rooms)
+        gone.away_since -= 3; self.game.sweep()
+        self.assertEqual({k: x for k, x in (await a.get("closed")).items() if k in ("lost", "why")}, {"lost": 1, "why": "away"})
+
+    async def test_ranked_bad_cards(self):
+        p = await self.peer()
+        for card in (None, [], "x", {"rating": True}, {"rating": 1e9, "id": {}}, {"rating": 10**30, "games": "9", "id": "z" * 99}):
+            p.send(t="queue", name=None, card=card, set=[[]]); await p.get("queued")
+        self.assertEqual(next(iter(self.game.queue.values())).card, {"rating": 4000, "games": 0, "id": "z" * 32})
+
     def test_networks(self):
         n = server.network_of
         self.assertEqual({n("192.168.1.4"), n("::ffff:10.0.0.2"), n("127.0.0.1"), n("fe80::1%en0")}, {"lan"})

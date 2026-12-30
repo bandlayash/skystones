@@ -16,7 +16,7 @@ export function connect() {
   me.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.t === 'hello') net.origins = m.origins;
-    if (m.t === 'seat') seat.set({ code: m.code, token: m.token });
+    if (m.t === 'seat') seat.set({ code: m.code, token: m.token, ranked: !!m.ranked });
     if (m.t === 'closed' || m.t === 'replaced' || (m.t === 'refused' && m.to === 'resume')) seat.set(null);
     emit(m);
   };

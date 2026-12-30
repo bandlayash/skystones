@@ -4,6 +4,7 @@ import { blockSVG, describe, ELEMENT } from './art.js';
 import { prefs, sfx, setMusic, wake } from './audio.js';
 import { connect, disconnect, listen, net, seat, send } from './net.js';
 import { qrSVG } from './qr.js';
+import * as ranked from './ranked.js';
 
 loadData(await (await fetch('data.json')).json());
 
@@ -99,6 +100,7 @@ const mini = s => {
 function home() {
   if (location.hash) history.replaceState(null, '', location.pathname);
   game = null; disconnect();
+  const rating = ranked.record();
   show(`<section class="page home"><div class="paper homepaper">
     <div><h1 class="logo" aria-label="Skystones (Unofficial)"><span class="a" aria-hidden="true">SKY</span><span class="b" aria-hidden="true">STONES</span></h1>
       <span class="uno" aria-hidden="true">Unofficial</span>
@@ -106,6 +108,7 @@ function home() {
       <div class="strip o0" aria-hidden="true"><span class="cell"></span><span class="cell"></span><span class="cell"></span></div></div>
     <nav class="menu">
       <button data-go="solo"><b>Play the computer</b><small>Three ranks, from apprentice to portal master</small></button>
+      <button data-go="ranked"><b>Ranked match</b><small>${rating.games ? `Rating ${rating.rating}` : 'Near your rating'}, and it moves</small></button>
       <button data-go="online"><b>Play a friend</b><small>Private room code, or on the same Wi-Fi</small></button>
       <button data-go="table"><b>Share this screen</b><small>Two players, one device</small></button>
       <button data-go="case"><b>Your stones</b><small>Choose the five skystones you bring</small></button>
@@ -113,7 +116,7 @@ function home() {
     </nav>
     <div class="prefs"><button class="link" data-go="settings">Sound and settings</button></div>
   </div></section>`, () => {
-    on('[data-go]', b => ({ solo: () => setup('solo'), table: () => setup('table'), online, case: () => deckScreen('builder'), help, settings })[b.dataset.go]());
+    on('[data-go]', b => ({ solo: () => setup('solo'), table: () => setup('table'), ranked: rankedScreen, online, case: () => deckScreen('builder'), help, settings })[b.dataset.go]());
     leaveScreen = demo($$('.strip .cell'));
   });
 }
@@ -174,18 +177,18 @@ function setup(kind) {
 
 /** Change Stones / Your Stones: preview the board, swap stones between the five-stone hand and the collection. */
 function deckScreen(kind) {
-  const board = DATA.sheets[me.sheet];
+  const board = DATA.sheets[me.sheet], saving = kind === 'builder' || kind === 'ranked', back = kind === 'ranked' ? rankedScreen : home;
   let hand = validSet(me.set) ? [...me.set] : randomSet();
   let slot = null, pick = null;
   show(`<section class="page wide deckpage"><div class="paper deckpaper">
-    <div class="top"><h2>${kind === 'builder' ? 'Your Stones' : 'Change Stones'}</h2><button class="link" data-back>Back</button></div>
-    <p class="quiet decklead">${kind === 'builder' ? 'Choose the hand of five skystones you bring to a match. Swap stones any time before you begin.' : 'Preview the board, then tap a stone in your hand and a stone in your collection to swap them.'}</p>
+    <div class="top"><h2>${saving ? 'Your Stones' : 'Change Stones'}</h2><button class="link" data-back>Back</button></div>
+    <p class="quiet decklead">${saving ? 'Choose the hand of five skystones you bring to a match. Swap stones any time before you begin.' : 'Preview the board, then tap a stone in your hand and a stone in your collection to swap them.'}</p>
     <div class="deckgrid">
-      <div class="boardpreview"><h3>${esc(board.name)}</h3>${mini(board)}<p class="quiet">${board.note}</p></div>
+      <div class="boardpreview">${kind === 'ranked' ? '<h3>Random board</h3><p class="quiet">One of the nine boards, drawn when the match starts.</p>' : `<h3>${esc(board.name)}</h3>${mini(board)}<p class="quiet">${board.note}</p>`}</div>
       <div class="handtray"><h3>Your hand</h3><div class="tray" data-tray></div><p class="quiet trayhint" data-trayhint></p></div>
     </div>
     <div class="case deckcase" data-case>${DATA.blockList.map(b => `<button data-id="${b.id}" aria-pressed="false" aria-label="${describe(b.id)}"><span class="slot">${face(b.id, null, { plain: true })}</span><span class="sname">${b.name}</span></button>`).join('')}</div>
-    <div class="deckbar"><p class="quiet" data-picked></p>${kind === 'builder' ? '<button class="go" data-save>Save stones</button>' : '<button class="go beg" data-begin>Begin</button>'}</div>
+    <div class="deckbar"><p class="quiet" data-picked></p>${saving ? '<button class="go" data-save>Save stones</button>' : '<button class="go beg" data-begin>Begin</button>'}</div>
   </div></section>`, () => {
     const redraw = () => {
       $('[data-tray]').innerHTML = hand.map((id, i) => `<button data-slot="${i}" class="traycell ${slot === i ? 'picked' : ''}" aria-pressed="${slot === i}" aria-label="${describe(id)}">${face(id, 0)}</button>`).join('');
@@ -215,10 +218,63 @@ function deckScreen(kind) {
       else { slot = slot === i ? null : i; sfx.lift(); }
       redraw();
     });
-    on('[data-back]', () => kind === 'builder' ? home() : setup(kind));
-    on('[data-save]', () => { save({ set: hand }); toast('Stones saved'); home(); });
+    on('[data-back]', () => saving ? back() : setup(kind));
+    on('[data-save]', () => { save({ set: hand }); toast('Stones saved'); back(); });
     on('[data-begin]', () => { save({ set: hand }); startLocal(kind); });
     redraw();
+  });
+}
+
+// ------------------------------------------------------------ ranked
+const signed = n => (n > 0 ? `+${n}` : n < 0 ? `\u2212${-n}` : '\u00b10');
+const delta = n => `<i class="${n > 0 ? 'up' : n < 0 ? 'down' : ''}">${signed(n)}</i>`;
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+function rankedScreen(go) {
+  const returning = seat.get(); let since = 0; // since: when the search began, 0 if there isn't one
+  connect();
+  show(`<section class="page"><div class="paper"><div class="top"><h2>Ranked match</h2><button class="link" data-back>Back</button></div>
+    <div data-rating></div><p class="note bad" data-bad hidden></p>
+    <div data-form>
+      <label for="name">Your name</label><input type="text" id="name" maxlength="14" autocomplete="nickname" value="${esc(me.name)}" placeholder="Portal Master">
+      <h3>Your stones</h3><div class="tray" aria-label="Your five stones">${me.set.map(id => `<span class="traycell" role="img" aria-label="${describe(id)}">${face(id, 0)}</span>`).join('')}</div>
+      <button class="link" data-stones>Change stones</button>
+      <button class="go beg" data-find>Find a match</button>
+      <p class="quiet ranknote">You bring your own five stones to a random board. Each turn has ${ranked.TURN_MS / 1000} seconds. Leaving, running out of time or staying offline for a minute loses the match.</p>
+      <p class="quiet ranknote">Your rating is saved in this browser.<span data-direct></span></p>
+    </div>
+    <div data-search hidden><p class="waiting"><i></i><span data-status></span></p><p class="quiet ranknote" data-range></p><button class="go alt" data-cancel>Cancel</button></div></div></section>`, () => {
+    const ask = () => send({ t: 'queue', name: me.name || 'Portal Master', set: me.set, card: ranked.myCard() });
+    const status = t => { $('[data-status]').textContent = t; };
+    const draw = () => {
+      const r = ranked.record(), open = Object.keys(r.open).length > 0, wait = Math.floor((Date.now() - since) / 1000);
+      const html = `<div class="rating"><b>${r.rating}</b><span>${r.games ? `${plural(r.games, 'ranked game')} \u00b7 ${plural(r.wins, 'win')} \u00b7 best ${r.peak}` : 'Everyone starts here'}</span></div>`
+        + r.recent.filter(x => x.unseen).map(x => `<p class="note ranknews">Previous ranked game: ${delta(x.after - x.before)}</p>`).join('')
+        + (open ? `<p class="note ranknews">${returning ? 'Returning to your match\u2026' : 'Updating your rating\u2026 Your last ranked game is still being settled, or is open in another tab.'}</p>` : '');
+      if ($('[data-rating]').innerHTML !== html) $('[data-rating]').innerHTML = html;
+      $('[data-find]').disabled = open;
+      if (since) $('[data-range]').textContent = `${Math.floor(wait / 60)}:${String(wait % 60).padStart(2, '0')} \u00b7 looking within ${ranked.reach(Date.now() - since)} points of ${r.rating}`;
+    };
+    const searching = yes => { since = yes ? Date.now() : 0; $('[data-form]').hidden = yes; $('[data-search]').hidden = !yes; $('[data-bad]').hidden = true; if (yes) status('Finding a match. Keep this page open.'); draw(); };
+    const find = () => { if ($('[data-find]').disabled) return; ranked.seen(); searching(true); ask(); };
+    const direct = () => { if (net.direct) $('[data-direct]').textContent = ' Players connect directly to each other, so people looking for a match can see your device\u2019s IP address.'; };
+    $('#name').addEventListener('input', () => save({ name: $('#name').value.trim() }));
+    const timer = setInterval(draw, 1000);
+    const stop = listen(m => {
+      if (m.t === 'up' || m.t === 'hello') direct();
+      if (m.t === 'up' && since) { status('Finding a match. Keep this page open.'); ask(); }
+      if (m.t === 'queued' && since) status('Finding a match. Keep this page open.');
+      if (m.t === 'down' && since) status('Can\u2019t connect right now. Trying again\u2026');
+      if (m.t === 'refused' && m.to === 'queue') { searching(false); const b = $('[data-bad]'); b.textContent = WHY[m.why] || 'That didn\u2019t work. Try again.'; b.hidden = false; }
+      if (m.t === 'closed' && m.code) { if (m.lost === null) ranked.cancel(m.code); else ranked.forfeit(m.code, m.lost, true); draw(); }
+      if (m.t === 'refused' && m.to === 'resume' && returning) { ranked.cancel(returning.code); draw(); } // the server restarted: nobody's loss
+      roomTraffic(m);
+    });
+    leaveScreen = () => { stop(); clearInterval(timer); };
+    on('[data-back]', () => { ranked.seen(); if (since) send({ t: 'unqueue' }); home(); });
+    on('[data-stones]', () => deckScreen('ranked')); on('[data-find]', find);
+    on('[data-cancel]', () => { send({ t: 'unqueue' }); searching(false); });
+    direct(); draw(); if (go === true) find();
   });
 }
 
@@ -301,10 +357,22 @@ function startLocal(kind) {
 function startOnline(room) {
   const g = game;
   if (g && g.kind === 'online' && g.code === room.code && g.state.seq === room.state.seq && g.state.first === room.state.first && room.status === g.status) {
-    g.pending = false; g.here = room.players.map(x => x.here); return refresh();
+    g.pending = false; g.here = room.players.map(x => x.here); setClock(g, room.clock); return refresh();
   }
-  begin({ kind: 'online', low: room.you, code: room.code, names: room.players.map(x => x.name), here: room.players.map(x => x.here), tally: room.score, state: room.state, status: room.status });
-  if (room.status === 'over') finish();
+  if (room.ranked && room.status === 'playing') ranked.open(room.code, { seat: room.you, foe: room.ranked[1 - room.you] });
+  begin({ kind: 'online', low: room.you, code: room.code, names: room.players.map(x => x.name), here: room.players.map(x => x.here), tally: room.score, state: room.state, status: room.status, ranked: room.ranked, deadline: 0 });
+  setClock(game, room.clock);
+  if (room.status === 'over') finish(); else if (room.ranked && !room.state.seq) sfx.yourTurn(); // they may be looking at another tab
+}
+const setClock = (g, ms) => { g.deadline = Number.isFinite(ms) ? Date.now() + ms : 0; tick(g); };
+/** Shows the time left beside whoever is to move in a ranked match. */
+function tick(g) {
+  if (game !== g || !g.ranked) return;
+  const left = Math.max(0, Math.ceil((g.deadline - Date.now()) / 1000)), live = g.deadline && !g.state.over && !g.dead;
+  $$('[data-clock]').forEach(el => {
+    const on = live && +el.dataset.clock === g.state.turn; el.hidden = !on;
+    if (on) { el.textContent = `0:${String(left).padStart(2, '0')}`; el.classList.toggle('low', left <= 10); }
+  });
 }
 
 const mine = () => !game.state.over && !game.busy && !game.pending && (game.kind === 'table' || game.state.turn === game.low);
@@ -326,7 +394,7 @@ function begin(g) {
     const hand = s.hands[o].map((h, i) => open
       ? `<button data-owner="${o}" data-slot="${i}" class="${h.used ? 'used' : ''}" aria-label="${describe(h.b)}">${face(h.b, o)}</button>`
       : `<span class="back ${h.used ? 'used' : ''}" aria-hidden="true"></span>`).join('');
-    return `<div class="side ${cls} o${o}" data-side="${o}"><div class="who"><span class="name">${esc(g.names[o])}</span></div><div class="hand">${hand}</div></div>`;
+    return `<div class="side ${cls} o${o}" data-side="${o}"><div class="who"><span class="name">${esc(g.names[o])}</span>${g.ranked ? `<span class="elo" data-elo="${o}" title="Rating">${g.ranked[o].rating}</span><span class="clock" data-clock="${o}" hidden></span>` : ''}</div><div class="hand">${hand}</div></div>`;
   };
   const cells = s.board.map((c, i) => {
     const k = s.kinds[i], isBlock = k === BLOCK, elem = ELEMENT_KEYS[k];
@@ -343,7 +411,11 @@ function begin(g) {
     ${side(you, 'me')}
     <div class="tools">${g.kind === 'online' ? '<button class="btn" data-say>Say</button>' : ''}<button class="btn" data-result hidden>Result</button></div></section>`, () => {
     controls();
-    if (g.kind === 'online') leaveScreen = listen(m => { g.chain = g.chain.then(() => { if (!g.dead && game === g) return traffic(m); }).catch(console.error); });
+    if (g.kind === 'online') {
+      const stop = listen(m => { const at = Date.now(); g.chain = g.chain.then(() => { if (!g.dead && game === g) return traffic(m, at); }).catch(console.error); });
+      let beat = 0; const timer = g.ranked && setInterval(() => { tick(g); if (beat++ % 20 === 0 && !g.dead && !g.state.over) ranked.touch(g.code); }, 250);
+      leaveScreen = () => { stop(); clearInterval(timer); };
+    }
     refresh(); computer();
   });
 }
@@ -368,7 +440,7 @@ function refresh() {
   const other = g.names[1 - g.low];
   $('[data-hint]').textContent = s.over ? 'The board is full.'
     : g.kind === 'online' && !net.up ? 'Connection lost. Reconnecting…'
-    : g.kind === 'online' && !g.here[1 - g.low] ? `${other} lost connection. Holding their seat for two minutes.`
+    : g.kind === 'online' && !g.here[1 - g.low] ? `${other} lost connection. Holding their seat for ${g.ranked ? 'a minute' : 'two minutes'}.`
     : !mine() ? (g.kind === 'solo' || g.kind === 'online') && s.turn !== g.low ? `${other} is choosing…` : ''
     : g.held === null ? (g.kind === 'table' ? `${g.names[s.turn]}: play a stone.` : 'Your turn. Play a stone.') : 'Choose a square for your stone.';
 }
@@ -510,8 +582,11 @@ async function computer() {
   if (!g.dead && game === g) await perform(move);
 }
 
-async function traffic(m) {
+async function traffic(m, at) {
   const g = game;
+  if (g.ranked && g.state.over) return; // decided: the other player has just moved on
+  if (g.ranked && m.t === 'move') setClock(g, Number.isFinite(m.clock) ? m.clock - (Date.now() - at) : null);
+  if (g.ranked && (m.t === 'closed' || (m.t === 'refused' && m.to === 'resume'))) return forfeited(g, m);
   if (m.t === 'move') { if (m.state.seq === g.state.seq + 1) await perform(m.move, m.state, m.score, m.status); else if (m.state.seq > g.state.seq) begin({ ...g, state: m.state, tally: m.score, status: m.status, dead: false }); }
   else if (m.t === 'room') startOnline(m);
   else if (m.t === 'presence') { g.here[m.seat] = m.here; refresh(); }
@@ -525,6 +600,33 @@ async function traffic(m) {
   }
 }
 
+/** Settles a ranked match on screen: the change beside both names, and a line for the verdict. */
+function rate(g, entry) {
+  if (!entry) return '';
+  const mine = entry.after - entry.before, theirs = ranked.change(g.ranked[1 - g.low], g.ranked[g.low], 1 - entry.score);
+  $$('[data-elo]').forEach(el => { const o = +el.dataset.elo; el.innerHTML = `${g.ranked[o].rating} ${delta(o === g.low ? mine : theirs)}`; });
+  tick(g);
+  return `<div class="rerated"><small>Rating</small><b>${entry.after}</b>${delta(mine)}</div>`;
+}
+function rankedButtons(d) {
+  const go = next => () => { const g = game; if (g) g.dead = true; send({ t: 'leave' }); seat.set(null); game = null; next(); };
+  on('[data-again]', go(() => rankedScreen(true)), d); on('[data-home]', go(home), d);
+}
+const RANKED_END = '<button class="go beg" data-again>Find another match</button><button class="go alt" data-home>Back to menu</button>';
+/** A ranked match that ended because someone left, ran out of time or stayed offline. */
+function forfeited(g, m) {
+  g.dead = true; $$('dialog', document).forEach(d => d.close());
+  const entry = m.t === 'closed' && m.lost !== null ? ranked.forfeit(g.code, m.lost) : (ranked.cancel(g.code), null);
+  const won = entry?.score === 1, w = won ? g.low : 1 - g.low, foe = esc(g.names[1 - g.low]);
+  const why = !entry ? 'The connection was lost for both players, so your rating hasn\u2019t changed.'
+    : m.why === 'time' ? (won ? `${foe} ran out of time.` : 'You ran out of time.')
+    : won ? (m.why === 'away' ? `${foe} didn\u2019t come back.` : `${foe} left the match.`) : 'You were offline for too long.';
+  if (entry) (won ? sfx.win : sfx.lose)();
+  const title = !entry ? 'Match ended' : won ? 'You win' : `${foe} wins`;
+  announce(`${title}.`);
+  rankedButtons(dialog(`<div class="verdict ${entry ? `o${w}` : ''}"><h2>${title}</h2><p>${why}</p>${rate(g, entry)}<br>${RANKED_END}</div>`, { stay: true }));
+}
+
 function finish() {
   const g = game, s = g.state, w = winner(s), n = score(s), won = w === g.low, level = n[0] === n[1];
   $$('dialog', document).forEach(d => d.close());
@@ -535,18 +637,18 @@ function finish() {
   const reward = beaten && DATA.blocks[beaten] ? `<div class="reward"><span class="rw-face face">${blockSVG(beaten, 0, { plain: true })}</span><p><small>STONE COLLECTED</small><b>${esc(DATA.blocks[beaten].name)}</b></p></div>` : '';
   const d = dialog(`<div class="verdict ${w < 0 ? '' : `o${w}`}"><h2>${title}</h2><p class="count">${n[g.low]} - ${n[1 - g.low]}</p>
     ${level && w < 0 ? '<p>Level on stones.</p>' : ''}${reward}
-    <p class="quiet">${esc(g.names[g.low])} ${g.tally[g.low]}, ${esc(g.names[1 - g.low])} ${g.tally[1 - g.low]} this session</p><br>
-    <button class="go beg" data-again>${g.kind === 'online' ? 'Rematch' : 'Play again'}</button><button class="go alt" data-home>${g.kind === 'online' ? 'Leave room' : 'Back to menu'}</button><br><p class="quiet" data-vote></p><button class="link" data-look>Look at the board</button></div>`, { stay: true });
-  on('[data-again]', b => { if (g.kind !== 'online') return startLocal(g.kind); send({ t: 'rematch' }); b.disabled = true; $('[data-vote]', d).textContent = `Waiting for ${g.names[1 - g.low]}.`; }, d);
-  on('[data-home]', quit, d);
+    ${g.ranked ? rate(g, ranked.settle(g.code, w < 0 ? 0.5 : won ? 1 : 0)) : `<p class="quiet">${esc(g.names[g.low])} ${g.tally[g.low]}, ${esc(g.names[1 - g.low])} ${g.tally[1 - g.low]} this session</p>`}<br>
+    ${g.ranked ? RANKED_END : `<button class="go beg" data-again>${g.kind === 'online' ? 'Rematch' : 'Play again'}</button><button class="go alt" data-home>${g.kind === 'online' ? 'Leave room' : 'Back to menu'}</button>`}<br><p class="quiet" data-vote></p><button class="link" data-look>Look at the board</button></div>`, { stay: true });
+  if (g.ranked) rankedButtons(d); else on('[data-again]', b => { if (g.kind !== 'online') return startLocal(g.kind); send({ t: 'rematch' }); b.disabled = true; $('[data-vote]', d).textContent = `Waiting for ${g.names[1 - g.low]}.`; }, d);
+  if (!g.ranked) on('[data-home]', quit, d);
   on('[data-look]', () => { d.close(); $('[data-hint]').textContent = 'The board is full.'; $('[data-result]').hidden = false; }, d);
 }
 function finishAgain() { const b = $('[data-result]'); if (b) b.hidden = true; const s = prefs.sound; prefs.sound = false; finish(); prefs.sound = s; }
 
-function quit() { const g = game; if (g) g.dead = true; if (g?.kind === 'online') { send({ t: 'leave' }); seat.set(null); game = null; return online(); } home(); }
+function quit() { const g = game; if (g) g.dead = true; if (g?.kind === 'online') { if (g.ranked && !g.state.over) ranked.settle(g.code, 0, true); send({ t: 'leave' }); seat.set(null); game = null; return g.ranked ? rankedScreen() : online(); } home(); }
 function askLeave() {
   if (game.state.over || !game.state.seq && game.kind !== 'online') return quit();
-  const d = dialog(`<h2>Leave this game?</h2><p>${game.kind === 'online' ? `The room closes and ${esc(game.names[1 - game.low])} goes back to the lobby.` : 'This game won’t be saved.'}</p><br><button class="go" data-yes>Leave</button><button class="go alt" data-close>Keep playing</button>`);
+  const d = dialog(`<h2>Leave this game?</h2><p>${game.ranked ? `${esc(game.names[1 - game.low])} wins the match and your rating changes by ${signed(ranked.change(ranked.myCard(), game.ranked[1 - game.low], 0))}.` : game.kind === 'online' ? `The room closes and ${esc(game.names[1 - game.low])} goes back to the lobby.` : 'This game won’t be saved.'}</p><br><button class="go" data-yes>Leave</button><button class="go alt" data-close>Keep playing</button>`);
   on('[data-yes]', quit, d);
 }
 function menu() {
@@ -568,7 +670,7 @@ function arrive() {
     history.replaceState({ at: 1 }, '', location.pathname);
     if (seat.get()?.code !== code) { if (seat.get()) seat.set(null); online('', code); if (me.name) $('[data-join] .go').click(); else $('#name').focus(); return; }
   }
-  if (seat.get()) return online();
+  if (seat.get()) return seat.get().ranked ? rankedScreen() : online();
   home();
 }
 addEventListener('hashchange', () => { if (/^#[A-Za-z]{5}$/.test(location.hash)) arrive(); });
