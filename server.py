@@ -12,6 +12,7 @@ import base64
 import contextlib
 import hashlib
 import ipaddress
+import itertools
 import json
 import os
 import random
@@ -44,6 +45,10 @@ MAX_PER_ADDRESS = 200
 LOBBY_GRACE = 600    # a host may leave the tab to send the invite
 PLAY_GRACE = 120     # time to reconnect mid-game
 OVER_GRACE = 300
+RANKED_TURN = 45     # seconds to move in a ranked match (public/js/ranked.js shows the same)
+RANKED_GRACE = 60    # time to reconnect to one
+RANKED_MEMORY = 3600 # how long the result of a forfeited match is kept for a player who was offline
+MAX_QUEUE = 500
 
 
 class Closed(Exception):
@@ -144,6 +149,8 @@ class Room:
         self.score = [0, 0]
         self.votes = set()
         self.first = random.randrange(2)
+        self.ranked = None   # both players' ratings, in a ranked match
+        self.turn_at = 0.0
 
     def start(self):
         hands = [list(s.blocks) for s in self.seats] if self.own_sets else rules.deal()
@@ -151,11 +158,18 @@ class Room:
         self.first = 1 - self.first
         self.status = "playing"
         self.votes.clear()
+        self.turn_at = time.monotonic()
+
+    def clock(self):
+        """Milliseconds left for this turn of a ranked match."""
+        if not self.ranked or self.status != "playing":
+            return None
+        return max(0, int((RANKED_TURN - (time.monotonic() - self.turn_at)) * 1000))
 
     def view(self, you):
         return {"t": "room", "code": self.code, "you": you, "status": self.status, "sheet": self.sheet,
                 "ownSets": self.own_sets, "nearby": self.nearby, "score": self.score, "votes": sorted(self.votes),
-                "state": self.state,
+                "state": self.state, "ranked": self.ranked, "clock": self.clock(),
                 "players": [s and {"name": s.name, "here": s.client is not None} for s in self.seats]}
 
     def tell(self, message, but=None):
@@ -186,9 +200,30 @@ def clean_name(value):
     return " ".join(text.split())[:14] or "Printer"
 
 
+def clean_card(value):
+    """The rating a player's browser reports, limited to sensible values."""
+    value = value if isinstance(value, dict) else {}
+    rating, games, who = value.get("rating"), value.get("games"), value.get("id")
+    return {"rating": min(4000, max(100, rating)) if type(rating) is int else 1200,
+            "games": min(10**6, max(0, games)) if type(games) is int else 0,
+            "id": who[:32] if isinstance(who, str) else ""}
+
+
+def reach(seconds):
+    """Rating points apart two players may be after the longer wait. public/js/ranked.js has the same sum."""
+    return 150 + 20 * int(max(0, seconds))
+
+
+class Waiting:
+    def __init__(self, name, blocks, card, since):
+        self.name, self.blocks, self.card, self.since = name, blocks, card, since
+
+
 class Game:
     def __init__(self, origins=()):
         self.origins = list(origins)
+        self.queue = {}  # client -> Waiting, for ranked matches
+        self.ended = {}  # code -> (when, tokens, message), for ranked matches that were forfeited
         self.rooms, self.clients = {}, set()
         self.misses = defaultdict(deque)
 
@@ -205,15 +240,17 @@ class Game:
                 c.sock.send(message)
 
     def sit(self, client, room, i):
+        self.queue.pop(client, None)
         client.room, client.seat, client.browsing = room, i, False
         seat = room.seats[i]
         old, seat.client, seat.away_since = seat.client, client, None
         if old and old is not client:
             old.room = None
             old.sock.send({"t": "replaced"})
-        client.sock.send({"t": "seat", "code": room.code, "token": seat.token})
+        client.sock.send({"t": "seat", "code": room.code, "token": seat.token, "ranked": bool(room.ranked)})
 
     def vacate(self, client, for_good=False):
+        self.queue.pop(client, None)
         room, client.room = client.room, None
         if not room or room.code not in self.rooms:
             return
@@ -221,14 +258,18 @@ class Game:
         if seat.client is client:
             seat.client, seat.away_since = None, time.monotonic()
         if for_good:
-            self.close_room(room, seat.name)
+            self.close_room(room, client.seat)
         else:
             room.tell({"t": "presence", "seat": client.seat, "here": False})
         self.refresh(room.network)
 
-    def close_room(self, room, leaver):
+    def close_room(self, room, lost, why="left"):
+        """Ends a room because of one seat. In an unfinished ranked match, that seat loses."""
         self.rooms.pop(room.code, None)
-        room.tell({"t": "closed", "who": leaver})
+        message = {"t": "closed", "code": room.code, "who": room.seats[lost].name, "lost": lost, "why": why}
+        if room.ranked and room.status == "playing":
+            self.ended[room.code] = (time.monotonic(), [s.token for s in room.seats], message)
+        room.tell(message)
         for s in room.seats:
             if s and s.client:
                 s.client.room = None
@@ -237,13 +278,52 @@ class Game:
     def sweep(self):
         now = time.monotonic()
         for room in list(self.rooms.values()):
-            grace = {"waiting": LOBBY_GRACE, "playing": PLAY_GRACE, "over": OVER_GRACE}[room.status]
-            for s in room.seats:
-                if s and not s.client and now - s.away_since > grace:
-                    self.close_room(room, s.name)
-                    break
+            grace = {"waiting": LOBBY_GRACE, "playing": RANKED_GRACE if room.ranked else PLAY_GRACE, "over": OVER_GRACE}[room.status]
+            gone = [i for i, s in enumerate(room.seats) if s and not s.client and now - s.away_since > grace]
+            if gone:
+                self.close_room(room, min(gone, key=lambda i: room.seats[i].away_since), "away")
+        for code in [c for c, (when, _, _) in self.ended.items() if now - when > RANKED_MEMORY]:
+            del self.ended[code]
         for address in [a for a, q in self.misses.items() if not q or now - q[-1] > 60]:
             del self.misses[address]
+
+    def pulse(self):
+        """Every second: ranked turn clocks, and pairing as the search widens."""
+        now = time.monotonic()
+        for room in list(self.rooms.values()):
+            if room.ranked and room.status == "playing" and now - room.turn_at > RANKED_TURN + 2:  # allow for a slow line
+                self.close_room(room, room.state["turn"], "time")
+        self.pair()
+
+    def pair(self):
+        """Matches people waiting for a ranked game with the nearest rating in reach, longest wait first."""
+        now = time.monotonic()
+        waiting = sorted(self.queue.items(), key=lambda x: x[1].since)
+        for a, mine in waiting:
+            if a not in self.queue or len(self.rooms) >= MAX_ROOMS:
+                continue
+            near = [(abs(w.card["rating"] - mine.card["rating"]), w.since, i) for i, (b, w) in enumerate(waiting)
+                    if b is not a and b in self.queue and (not w.card["id"] or w.card["id"] != mine.card["id"])
+                    and abs(w.card["rating"] - mine.card["rating"]) <= reach(now - min(w.since, mine.since))]
+            if near:
+                self.match(a, waiting[min(near)[2]][0])
+
+    def match(self, *clients):
+        room = Room(self.new_code(), clients[0].network, random.choice(list(rules.SHEETS)), True, False)
+        entries = [self.queue.pop(c) for c in clients]
+        room.ranked = [{k: w.card[k] for k in ("rating", "games")} for w in entries]
+        room.seats = [Seat(w.name, w.blocks) for w in entries]
+        self.rooms[room.code] = room
+        for i, c in enumerate(clients):
+            self.sit(c, room, i)
+        room.start()
+        room.show()
+
+    def new_code(self):
+        while True:
+            code = "".join(secrets.choice(CODE_LETTERS) for _ in range(CODE_LENGTH))
+            if code not in self.rooms and code not in self.ended:
+                return code
 
     # messages
     def handle(self, client, message):
@@ -274,16 +354,27 @@ class Game:
         sheet = m.get("sheet")
         if not isinstance(sheet, str) or sheet not in rules.SHEETS:
             raise Refused("sheet")
-        while True:
-            code = "".join(secrets.choice(CODE_LETTERS) for _ in range(CODE_LENGTH))
-            if code not in self.rooms:
-                break
+        code = self.new_code()
         room = Room(code, client.network, sheet, bool(m.get("ownSets")), bool(m.get("nearby")))
         room.seats[0] = Seat(clean_name(m.get("name")), self.blocks(m))
         self.rooms[code] = room
         self.sit(client, room, 0)
         room.show()
         self.refresh(room.network)
+
+    def on_queue(self, client, m):
+        if client.room:
+            return  # already matched: a browser that reconnects while searching may ask twice
+        already = self.queue.get(client)
+        if not already and len(self.queue) >= MAX_QUEUE:
+            raise Refused("full")
+        since = already.since if already else time.monotonic()
+        self.queue[client] = Waiting(clean_name(m.get("name")), self.blocks(m), clean_card(m.get("card")), since)
+        client.sock.send({"t": "queued"})
+        self.pair()
+
+    def on_unqueue(self, client, m):
+        self.queue.pop(client, None)
 
     @staticmethod
     def blocks(m):
@@ -317,7 +408,11 @@ class Game:
         self.refresh(room.network)
 
     def on_resume(self, client, m):
-        room, token = self.find(client, m.get("code")), m.get("token")
+        code, token = m.get("code"), m.get("token")
+        _, tokens, message = self.ended.get(code, (0, (), None)) if isinstance(code, str) else (0, (), None)
+        if isinstance(token, str) and any(secrets.compare_digest(t.encode(), token.encode()) for t in tokens):
+            return client.sock.send(message)  # the match was forfeited while they were offline
+        room = self.find(client, code)
         for i, s in enumerate(room.seats):
             if s and isinstance(token, str) and secrets.compare_digest(s.token.encode(), token.encode()):
                 self.sit(client, room, i)
@@ -334,17 +429,18 @@ class Game:
         if m.get("seq") != room.state["seq"] or not rules.legal(room.state, *move):
             return client.sock.send(room.view(client.seat))
         rules.play(room.state, *move)
+        room.turn_at = time.monotonic()
         if room.state["over"]:
             room.status = "over"
             w = rules.winner(room.state)
             if w >= 0:
                 room.score[w] += 1
         room.tell({"t": "move", "move": dict(zip(("slot", "rot", "cell"), move)), "status": room.status,
-                   "state": room.state, "score": room.score})
+                   "state": room.state, "score": room.score, "clock": room.clock()})
 
     def on_rematch(self, client, m):
         room = client.room
-        if not room or room.status != "over":
+        if not room or room.status != "over" or room.ranked:
             return
         room.votes.add(client.seat)
         if len(room.votes) == 2:
@@ -469,8 +565,11 @@ class Server:
             self.game.vacate(client)
 
     async def housekeeping(self):
-        while True:
-            await asyncio.sleep(10)
+        for beat in itertools.count(1):
+            await asyncio.sleep(1)
+            self.game.pulse()
+            if beat % 10:
+                continue
             now = time.monotonic()
             for c in list(self.game.clients):
                 if now - c.sock.alive > 35:
