@@ -20,7 +20,7 @@ const SAYINGS = ['Well struck', 'Ouch', 'Hmm', 'Your move', 'Good game', 'Lucky'
 // Ranked decks in the spirit of the Giants NPCs: the starter Spiderlings hand, a sound mid deck, and the game's best deck.
 const AI_DECKS = [
   ['moth', 'moth', 'moth', 'moth', 'cat'],
-  ['enfuego-chompy-3', 'frigid-chompy-3', 'mohawk-cyclops-4', 'root-runner', 'arkeyan-jouster-3'],
+  ['enfuego-chompy-3', 'frigid-chompy-3', 'mohawk-cyclops-4', 'stag', 'arkeyan-jouster-3'],
   ['conquertron', 'axecutioner', 'chompy-bot-9000-6', 'chompy-bot-9000-5', 'arkeyan-jouster-5'],
 ];
 
@@ -401,7 +401,7 @@ function begin(g) {
     const inner = (isBlock ? BLOCK_ICON : elem ? elemIcon(k) : '') + (c ? (c.block ? `<span class="stack broken">${BLOCK_ICON}</span>` : stack(c)) : '');
     return `<button class="cell ${isBlock ? 'void' : ''} ${elem ? 'elemcell' : ''} ${c ? 'full' : ''}" data-cell="${i}" ${isBlock ? 'disabled' : ''}>${inner}</button>`;
   }).join('');
-  show(`<section class="game" style="--cols:${s.w};--rows:${s.h}">
+  show(`<section class="game" data-kind="${g.kind}" style="--cols:${s.w};--rows:${s.h}">
     <header class="bar"><button class="icon" data-leave aria-label="Leave game"><svg viewBox="0 0 24 24"><path d="M15 4L7 12L15 20"/></svg></button>
       <div class="tallyline"><i class="o${g.low}" style="--from:right"></i><div class="n"><span class="o${g.low}" data-n="${g.low}">0</span><span class="o${top}" data-n="${top}">0</span></div><i class="o${top}" style="--from:left"></i></div>
       <button class="icon" data-menu aria-label="Settings and rules"><svg viewBox="0 0 24 24"><path d="M4 6H20M4 12H20M4 18H20"/></svg></button></header>

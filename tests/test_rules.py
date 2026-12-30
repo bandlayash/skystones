@@ -1,4 +1,4 @@
-import json, subprocess, sys, unittest
+import json, re, subprocess, sys, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -108,6 +108,14 @@ class Rules(unittest.TestCase):
                 self.assertEqual(rules.play(s, m["slot"], m["rot"], m["cell"]), step["taken"])
                 self.assertEqual(s, step["after"])
             self.assertEqual(rules.winner(s), g["winner"])
+
+    def test_computer_hands_use_real_stones(self):
+        app = (ROOT / "public/js/app.js").read_text("utf-8")
+        decks = re.findall(r"\[('[^\]]*')\]", app.split("const AI_DECKS = [")[1].split("];")[0])
+        self.assertEqual(len(decks), 3)
+        for deck in decks:
+            ids = re.findall(r"'([^']+)'", deck)
+            self.assertEqual((len(ids), [i for i in ids if i not in rules.BLOCKS]), (5, []))
 
     @unittest.skipUnless(JSC.exists(), "needs macOS JavaScriptCore")
     def test_ratings(self):

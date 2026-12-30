@@ -113,3 +113,11 @@ sound and name change.
 - [x] Own stones rather than dealt hands: in 270 simulated games each, the best AI beat the middle one 65%-6% with equal
       strong hands, against 45%-24% with random hands.
 - Limit: ratings are kept by each player's browser, so they can't be trusted enough for a public leaderboard.
+
+### Phones
+- [x] Every screen checked at 320, 360 and 390 px wide and at 568x320, 667x375 and 844x390 on its side, plus rotating.
+- [x] Landscape has its own layout: a hand each side of a full-height board (about 190 px before, 260-370 px now).
+- [x] "Play the computer" no longer runs off the side; the second player's stones are full size when sharing a screen;
+      end-of-match dialogs fit in landscape.
+- [x] The middle computer opponent named a stone that doesn't exist (`root-runner`, now `stag`) and never moved. A test
+      now checks every computer hand.
