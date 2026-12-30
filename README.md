@@ -22,22 +22,11 @@ the home screen, and solo play works offline.
 
 ## Stones
 
-Twenty Skystones appear, each with its own element medallion, painted portrait and blade counts:
-
-| Stone | Element | Stone | Element |
-| --- | --- | --- | --- |
-| Dragonet | Air | Goliath Drow | Life |
-| Frigid Chompy | Water | Trogmander | Magic |
-| Buzzer Beak | Air | Slobbering Mutticus | Water |
-| Life Spell Punk | Magic | Drow Lance Master | Magic |
-| Trog Wanderer | Undead | Chompy Bot 9000 | Tech |
-| Boulder Bowler | Earth | Root Runner | Life |
-| Enfuego Chompy | Fire | Gargantula | Undead |
-| Arkeyan Sniper | Tech | Mace Major | Earth |
-| Arkeyan Shield Juggernaut | Tech | Crystal Golem | Earth |
-| Spiderlings | Air | Shadow Duke | Undead |
-
-Four boards are playable: Dread-Yacht Deck, Crystal Spring, Shattered Ruins and Rune Ward Vault.
+All **80 Skystones from Skylanders: Giants** are in the game — the full set from Drow Lance Master to CONQUERTRON,
+with each stone's real blade counts and element. The stone artwork (carved tablet, portrait, blade pips and element
+medallion) is the set archived by [darkSpyro](https://www.darkspyro.net/giants/skystones/); the game's own layer adds
+the owner-coloured rim, crystal-well mark and numbers mode. Six stones are dealt each game, or build your own six-stone
+set within the 52-blade budget.
 
 ## How multiplayer works
 
@@ -82,7 +71,8 @@ every visitor looks like they are on the same Wi-Fi. Run one instance, since roo
 | `rules.py`, `public/js/engine.js` | The same rules for server and browser |
 | `public/data.json` | Stones, elements, boards and quarter-turn allowances, shared by both |
 | `public/js/ai.js` | Computer opponent |
-| `public/js/art.js`, `audio.js` | Skystone artwork and sound |
+| `public/js/art.js`, `audio.js` | Skystone tile layers and sound |
+| `public/skystones/` | Stone artwork for all 80 Skystones (from darkSpyro) |
 | `tools/make_font.py` | Builds the Skystone display typeface |
 | `PROGRESS.md` | What has been done and what comes next |
 

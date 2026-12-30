@@ -15,13 +15,13 @@ class Rules(unittest.TestCase):
         return rules.new_game(sheet, [list(mine), ["fox", "heron", "crab", "moth", "bear", "adder"]], 0)
 
     def test_stronger_edge_takes_and_tie_does_not(self):
-        s = self.game(); put(s, 1, "toad", 1)             # toad south = 3
-        self.assertEqual(rules.captures(s, 4, "hare", 0, 0), [{"cell": 1, "dir": 0}])  # 4 beats 3
-        self.assertEqual(rules.captures(s, 4, "owl", 0, 0), [])                        # 3 ties 3
+        s = self.game(); put(s, 1, "toad", 1)             # Trog Wanderer south = 2
+        self.assertEqual(rules.captures(s, 4, "drow-lance-master-3", 0, 0), [{"cell": 1, "dir": 0}])  # 3 beats 2
+        self.assertEqual(rules.captures(s, 4, "owl", 0, 0), [])                                       # 2 ties 2
 
     def test_quarter_turn_moves_edges_clockwise_and_is_spent(self):
         s = self.game("pinwheel")
-        self.assertEqual(rules.edges(s, 0, "hare", 1), [2, 4, 1, 1])
+        self.assertEqual(rules.edges(s, 0, "hare", 1), [2, 1, 2, 3])
         rules.play(s, 0, 2, 0)
         self.assertEqual(s["turns"], [1, 2])
         rules.play(s, 0, 0, 1)
@@ -34,7 +34,7 @@ class Rules(unittest.TestCase):
         s["turns"] = [1, 1]; self.assertEqual(rules.winner(s), -1)
 
     def test_well_and_varnish(self):
-        s = self.game("inkwells"); self.assertEqual(rules.edges(s, 2, "wasp", 0), [5, 1, 3, 1])
+        s = self.game("inkwells"); self.assertEqual(rules.edges(s, 2, "wasp", 0), [3, 3, 2, 2])
         s = self.game("varnish"); put(s, 5, "wasp", 1)
         self.assertEqual(rules.captures(s, 6, "crab", 0, 0), [])
 
@@ -45,7 +45,7 @@ class Rules(unittest.TestCase):
 
     def test_sets(self):
         self.assertTrue(rules.valid_set(rules.random_set()))
-        self.assertFalse(rules.valid_set(["whale", "bear", "stag", "ram", "owl", "crab"]))
+        self.assertFalse(rules.valid_set(["conquertron", "axecutioner", "chompy-bot-9000-6", "drow-lance-master-4", "arkeyan-jouster-5", "inhuman-shield-5"]))
         self.assertFalse(rules.valid_set(["hare"] * 6)); self.assertFalse(rules.valid_set([[]] * 6))
 
     @unittest.skipUnless(JSC.exists(), "needs macOS JavaScriptCore")

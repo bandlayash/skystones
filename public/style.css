@@ -32,19 +32,14 @@ h1, h2, h3, p { margin: 0; }
 
 /* ---------------------------------------------------------- skystones */
 .block { display: block; width: 100%; height: 100%; }
-.block .frame { fill: none; stroke: var(--gold-dark); stroke-width: 1.6; opacity: .6; }
-.block .rim { fill: none; stroke: var(--mine-ink); stroke-width: 4.6; stroke-linejoin: round; }
+.block .art { pointer-events: none; }
+.block .rim { fill: none; stroke: var(--mine-ink); stroke-width: 3.4; stroke-linejoin: round; opacity: .95; }
 .block .gem { fill: var(--mine-ink); stroke: #2a1a0c; stroke-width: 1; }
-.block .ol { stroke: #27190f; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
-.block .nick { stroke: var(--crystal-deep); stroke-width: 1.3; stroke-linejoin: round; }
-.block .bonus { stroke: var(--gold-deep); stroke-width: 1.3; stroke-linejoin: round; }
-.block .badge { filter: drop-shadow(0 1px 1px rgb(0 0 0 / .4)); }
-.block .numplate { display: none; fill: #2b1d10; stroke: var(--gold); stroke-width: 1.4; }
-.numbers .block .numplate { display: block; }
-.block .num { display: none; font: 11px var(--display); fill: var(--gold-light); }
+.block .wellmark text { font: 9px var(--display); fill: #3a2408; }
+.block .numplate { display: none; fill: #2b1d10; stroke: var(--gold); stroke-width: 1.5; }
+.block .num { display: none; font: 11.5px var(--display); fill: var(--gold-light); }
 .block .num.gold { fill: var(--crystal-light); }
-.numbers .block .nick, .numbers .block .bonus { display: none; }
-.numbers .block .num { display: block; }
+.numbers .block .numplate, .numbers .block .num { display: block; }
 
 /* ------------------------------------------------------------- pages */
 .page { min-height: 100dvh; display: grid; place-items: center;

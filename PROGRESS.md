@@ -64,3 +64,19 @@ sound and name change.
 - Add a small painted "flip" flourish on ownership change (new keyframes, keeping existing ones).
 - Per-element board variants for the four sheets.
 - Optional: swap hand-drawn SVG portraits for real Skystone images, keeping CSP/offline in mind.
+
+## Session 2 — full 80-stone set
+- [x] Pulled all 80 Skystones from https://www.darkspyro.net/giants/skystones/ (194x194 transparent PNGs)
+      into `public/skystones/`. Filenames encode N,S,E,W blades and element letter, so stats were parsed
+      straight from them (converted to the game's N,E,S,W side order).
+- [x] `public/data.json` now holds all 80 stones with real names, elements, sides and `art` file. The
+      original 20 ids stay as aliases for the stones they already named (wasp → Boom Fiend, since Buzzer
+      Beak is a Trap Team Skystone and not one of the Giants 80).
+- [x] `public/js/art.js` renders the real stone artwork and layers the owner rim/gems, `+1` crystal-well
+      seal and upright number medallions on top.
+- [x] Tests updated to the real blade values (rules parity still 400 random games); `randomSet`/`deal`
+      verified against the full pool.
+- [x] `sw.js` cache bumped to `skystones-2` and precaches all 80 images.
+- [x] README + screenshots rechecked (home, builder, help, game on a well, numbers mode, mobile).
+- Note on asset extraction: darkSpyro's 194px tiles look good at the game's 76–140px sizes; a decomp of
+  Giants could supply higher-resolution native textures/boards/fonts/music if wanted later.
