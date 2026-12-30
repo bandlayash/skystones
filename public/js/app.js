@@ -14,19 +14,19 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 /** Resolves when an animation ends, or shortly after it should have: browsers freeze animations in pages they aren't drawing. */
 const ended = (a, ms) => Promise.race([a.finished, wait(ms + 180)]).then(() => { if (a.playState !== 'finished') a.finish(); }, () => {});
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const INKS = ['Madder', 'Indigo'], RANKS = ['Apprentice', 'Journeyman', 'Master'];
-const SAYINGS = ['Clean cut', 'Ouch', 'Hmm', 'Your move', 'Good game', 'Lucky'];
+const INKS = ['Ember', 'Azure'], RANKS = ['Apprentice', 'Skylander', 'Portal Master'];
+const SAYINGS = ['Well struck', 'Ouch', 'Hmm', 'Your move', 'Good game', 'Lucky'];
 const TURN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.4-5.3M17 2v5h-5"/></svg>';
 
 // ------------------------------------------------------------ saved settings
 const me = Object.assign({ name: '', sound: true, music: false, numbers: false, set: null, rank: 1, sheet: 'broadside', own: false },
-  (() => { try { return JSON.parse(localStorage.getItem('overprint')) || {}; } catch { return {}; } })());
+  (() => { try { return JSON.parse(localStorage.getItem('skystones')) || {}; } catch { return {}; } })());
 if (!validSet(me.set)) me.set = randomSet();
 if (!DATA.sheets[me.sheet]) me.sheet = 'broadside';
 function save(patch = {}) {
   Object.assign(me, patch);
   prefs.sound = me.sound; setMusic(me.music); document.body.classList.toggle('numbers', me.numbers);
-  try { localStorage.setItem('overprint', JSON.stringify(me)); } catch { /* storage may be off */ }
+  try { localStorage.setItem('skystones', JSON.stringify(me)); } catch { /* storage may be off */ }
 }
 save();
 addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
@@ -61,14 +61,15 @@ function home() {
   if (location.hash) history.replaceState(null, '', location.pathname);
   game = null; disconnect();
   show(`<section class="page home"><div class="paper">
-    <div><h1 class="logo" aria-label="Overprint"><span class="a" aria-hidden="true">OVER</span><span class="b" aria-hidden="true">PRINT</span></h1>
-      <p class="lede">Set a carved block. Beat the edge beside it. Roll your ink over theirs.</p>
+    <div><h1 class="logo" aria-label="Skystones (Unofficial)"><span class="a" aria-hidden="true">SKY</span><span class="b" aria-hidden="true">STONES</span></h1>
+      <span class="uno" aria-hidden="true">Unofficial</span>
+      <p class="lede">Set a carved skystone. Beat the blade beside it. Flip their stone to your colours.</p>
       <div class="strip o0" aria-hidden="true"><span class="cell"></span><span class="cell"></span><span class="cell"></span></div></div>
     <nav class="menu">
-      <button data-go="solo"><b>Play the computer</b><small>Three ranks, from apprentice to master</small></button>
+      <button data-go="solo"><b>Play the computer</b><small>Three ranks, from apprentice to portal master</small></button>
       <button data-go="online"><b>Play a friend</b><small>Private room code, or on the same Wi-Fi</small></button>
       <button data-go="table"><b>Share this screen</b><small>Two players, one device</small></button>
-      <button data-go="case"><b>Your set</b><small>Choose the six blocks you bring</small></button>
+      <button data-go="case"><b>Your stones</b><small>Choose the six skystones you bring</small></button>
       <button data-go="help"><b>How to play</b><small>One minute</small></button>
     </nav>
     <div class="prefs"><button class="link" data-go="settings">Sound and settings</button></div>
@@ -77,7 +78,7 @@ function home() {
     leaveScreen = demo($$('.strip .cell'));
   });
 }
-/** The three blocks on the poster keep overprinting one another. */
+/** The three stones on the tablet keep flipping to one another's colours. */
 function demo(cells) {
   let live = true, step = 0; const ids = ['fox', 'whale', 'owl'], own = [1, 0, 0];
   cells.forEach((el, i) => { el.innerHTML = `<span class="stack o${own[i]}">${face(ids[i], own[i])}</span>`; });
@@ -93,18 +94,18 @@ function demo(cells) {
 
 function settings() {
   const row = (k, label) => `<button data-k="${k}" aria-pressed="${me[k]}">${label}</button>`;
-  const d = dialog(`<h2>Settings</h2><div class="toggles">${row('sound', 'Sound effects')}${row('music', 'Workshop tune')}${row('numbers', 'Numbers instead of cuts')}</div><br><button class="go alt" data-close>Done</button>`);
+  const d = dialog(`<h2>Settings</h2><div class="toggles">${row('sound', 'Sound effects')}${row('music', 'Skystones tune')}${row('numbers', 'Numbers instead of blades')}</div><br><button class="go alt" data-close>Done</button>`);
   on('[data-k]', b => { const v = !me[b.dataset.k]; save({ [b.dataset.k]: v }); b.setAttribute('aria-pressed', v); sfx.lift(); }, d);
 }
 
 function help() {
   const cell = (id, o, opt, cls = '') => `<span class="cell o${o} ${cls}">${face(id, o, opt)}</span>`;
   dialog(`<h2>How to play</h2><div class="scroll"><ol class="steps">
-    <li><div class="duo">${cell('fox', 0)}${cell('hare', 1)}</div><p><b>Beat the edge</b>Every block has 0 to 4 cuts on each side. Set yours beside a rival block, and if your touching edge has more cuts, you take it.</p></li>
-    <li><div class="duo">${cell('fox', 0)}${cell('hare', 0)}</div><p><b>Overprint it</b>Taken blocks are rolled in your ink. Equal cuts change nothing. A block you take doesn't go on to take others.</p></li>
-    <li><div class="duo">${cell('wasp', 1)}${cell('wasp', 1, { rot: 1 })}</div><p><b>Turn before you set</b>You can spend quarter-turns to spin a block first. The side with the harder seat gets more of them.</p></li>
-    <li><div class="duo">${cell('moth', 0, { bonus: 1 })}${cell('toad', 1, {}, 'varnished')}</div><p><b>Read the sheet</b>An ink well adds a cut to every edge. A block on varnish can't be taken. Wooden spacers block the way.</p></li>
-    <li><div class="duo one">${cell('stag', 0)}</div><p><b>Fill the bed</b>When every square is full, most blocks in your ink wins. If it's level, whoever kept more quarter-turns wins.</p></li>
+    <li><div class="duo">${cell('fox', 0)}${cell('hare', 1)}</div><p><b>Beat the blade</b>Every skystone shows 0 to 4 crystal blades on each side. Set yours beside a rival stone, and if your touching side has more blades, you take it.</p></li>
+    <li><div class="duo">${cell('fox', 0)}${cell('hare', 0)}</div><p><b>Claim the stone</b>Taken stones flip to your colour. Equal blades change nothing. A stone you take doesn't go on to take others.</p></li>
+    <li><div class="duo">${cell('wasp', 1)}${cell('wasp', 1, { rot: 1 })}</div><p><b>Turn before you set</b>You can spend quarter-turns to spin a stone first. The side with the harder seat gets more of them.</p></li>
+    <li><div class="duo">${cell('moth', 0, { bonus: 1 })}${cell('toad', 1, {}, 'varnished')}</div><p><b>Read the board</b>A crystal well adds a blade to every side. A stone on a rune ward can't be taken. Fallen rubble blocks a square.</p></li>
+    <li><div class="duo one">${cell('stag', 0)}</div><p><b>Fill the board</b>When every square is full, most stones in your colour wins. If it's level, whoever kept more quarter-turns wins.</p></li>
   </ol></div><button class="go" data-close>Got it</button>`);
 }
 
@@ -136,14 +137,14 @@ function setup(kind) {
 function builder() {
   let set = [...me.set];
   show(`<section class="page wide"><div class="paper"><div class="top"><h2>Your set</h2><button class="link" data-back>Back</button></div>
-    <p class="quiet">Pick six blocks with no more than ${DATA.budget} cuts between them. Used whenever a game is set to own sets.</p>
-    <div class="case">${DATA.blockList.map(b => `<button data-id="${b.id}" aria-label="${describe(b.id)}. ${cost(b.id)} cuts"><span class="slot">${face(b.id, 0)}</span>${b.name} ${cost(b.id)}</button>`).join('')}</div>
+    <p class="quiet">Pick six skystones with no more than ${DATA.budget} blades between them. Used whenever a game is set to own sets.</p>
+    <div class="case">${DATA.blockList.map(b => `<button data-id="${b.id}" aria-label="${describe(b.id)}. ${cost(b.id)} blades"><span class="slot">${face(b.id, 0)}</span>${b.name} ${cost(b.id)}</button>`).join('')}</div>
     <div class="budget"><div><div class="meter"><i></i></div><p class="quiet" data-count></p></div><button class="go" data-save>Save set</button></div></div></section>`, () => {
     const draw = () => {
       const c = setCost(set);
       $$('[data-id]').forEach(b => { const o = set.includes(b.dataset.id); if (b.getAttribute('aria-pressed') !== String(o)) { b.setAttribute('aria-pressed', o); $('.slot', b).innerHTML = face(b.dataset.id, o ? 0 : 1); $('.slot', b).className = `slot o${o ? 0 : 1}`; } });
       $('.meter i').style.transform = `scaleX(${Math.min(1, c / DATA.budget)})`; $('.meter').classList.toggle('over', c > DATA.budget);
-      $('[data-count]').textContent = `${set.length} of ${DATA.hand} blocks, ${c} of ${DATA.budget} cuts`; $('[data-save]').disabled = !validSet(set);
+      $('[data-count]').textContent = `${set.length} of ${DATA.hand} stones, ${c} of ${DATA.budget} blades`; $('[data-save]').disabled = !validSet(set);
     };
     on('[data-id]', b => {
       const id = b.dataset.id;
@@ -165,7 +166,7 @@ function online(problem = '', code = '') {
   connect();
   show(`<section class="page"><div class="paper"><div class="top"><h2>Play a friend</h2><button class="link" data-back>Back</button></div>
     <p class="note bad" data-bad ${problem ? '' : 'hidden'}>${esc(problem)}</p>
-    <label for="name">Your name</label><input type="text" id="name" maxlength="14" autocomplete="nickname" value="${esc(me.name)}" placeholder="Printer">
+    <label for="name">Your name</label><input type="text" id="name" maxlength="14" autocomplete="nickname" value="${esc(me.name)}" placeholder="Portal Master">
     <h3>Join with a code</h3><form class="row" data-join><input type="text" class="code" aria-label="Room code" maxlength="5" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="BCDFG" value="${esc(code)}"><button class="go alt" style="flex:0 0 116px">Join</button></form>
     <h3>On your Wi-Fi</h3><ul class="rooms" data-rooms></ul>
     <h3>Host a game</h3><button class="go" data-host="private">Private room</button><button class="go alt" data-host="wifi">Wi-Fi room</button>
@@ -205,10 +206,10 @@ function lobby(room) {
     <p class="quiet">${room.nearby ? 'Listed on your Wi-Fi. Friends elsewhere can use the code or link.' : 'Send the link, show the QR code, or read out the letters.'}</p>
     <div class="codeline" role="img" aria-label="Room code ${[...room.code].join(' ')}">${[...room.code].map(x => `<span aria-hidden="true">${x}</span>`).join('')}</div>
     <div class="share">${qrSVG(url)}<div><p class="url">${esc(url)}</p><br><button class="go alt" data-share>${navigator.share ? 'Share link' : 'Copy link'}</button></div></div>
-    <p class="waiting"><i></i><span data-wait>Waiting for the other printer. Keep this page open.</span></p></div></section>`, () => {
+    <p class="waiting"><i></i><span data-wait>Waiting for the other portal master. Keep this page open.</span></p></div></section>`, () => {
     on('[data-back]', () => { send({ t: 'leave' }); seat.set(null); online(); });
     on('[data-share]', async () => {
-      if (navigator.share) { try { await navigator.share({ title: 'Overprint', text: `Join my game with code ${room.code}`, url }); } catch { /* dismissed */ } return; }
+      if (navigator.share) { try { await navigator.share({ title: 'Skystones (Unofficial)', text: `Join my Skystones game with code ${room.code}`, url }); } catch { /* dismissed */ } return; }
       toast((await copy(url)) ? 'Link copied' : 'Couldn’t copy. Select the link instead.');
     });
     leaveScreen = listen(m => {
@@ -229,7 +230,7 @@ function startLocal(kind) {
   const hands = me.own ? [[...me.set], randomSet()] : deal();
   const first = game && game.kind === kind ? 1 - game.state.first : Math.floor(Math.random() * 2);
   const tally = game && game.kind === kind ? game.tally : [0, 0];
-  begin({ kind, low: 0, rank: me.rank, names: kind === 'solo' ? [me.name || 'You', RANKS[me.rank]] : ['Madder', 'Indigo'], tally, state: newGame({ sheet: me.sheet, hands, first }) });
+  begin({ kind, low: 0, rank: me.rank, names: kind === 'solo' ? [me.name || 'You', RANKS[me.rank]] : ['Ember', 'Azure'], tally, state: newGame({ sheet: me.sheet, hands, first }) });
 }
 function startOnline(room) {
   const g = game;
@@ -242,9 +243,9 @@ function startOnline(room) {
 
 const mine = () => !game.state.over && !game.busy && !game.pending && (game.kind === 'table' || game.state.turn === game.low);
 const label = i => { const c = game.state.board[i], s = game.state, at = `Row ${Math.floor(i / s.w) + 1}, column ${i % s.w + 1}`;
-  return s.kinds[i] === '#' ? `${at}, spacer` : c ? `${at}, ${INKS[c.o]} ${describe(c.b, c.r, s.kinds[i] === 'w' ? 1 : 0)}` : `${at}, empty${{ w: ' ink well', v: ' varnish' }[s.kinds[i]] || ''}`; };
-const KIND = { w: '<svg class="kind" viewBox="0 0 100 100" aria-hidden="true"><path class="pool" d="M50 14C74 10 90 28 86 50C92 74 72 88 50 85C27 91 10 74 15 50C9 28 28 10 50 14Z"/><text x="50" y="57">+1</text></svg>',
-  v: '<svg class="kind" viewBox="0 0 100 100" aria-hidden="true"><path class="shine" d="M20 44L44 20M20 66L66 20M34 78L78 34M56 80L80 56"/></svg>' };
+  return s.kinds[i] === '#' ? `${at}, rubble` : c ? `${at}, ${INKS[c.o]} ${describe(c.b, c.r, s.kinds[i] === 'w' ? 1 : 0)}` : `${at}, empty${{ w: ' crystal well', v: ' rune ward' }[s.kinds[i]] || ''}`; };
+const KIND = { w: '<svg class="kind" viewBox="0 0 100 100" aria-hidden="true"><path class="pool" d="M50 8L82 50L50 92L18 50Z"/><path class="shine" d="M50 20L50 80M36 38L64 62" fill="none"/><text x="50" y="58">+1</text></svg>',
+  v: '<svg class="kind" viewBox="0 0 100 100" aria-hidden="true"><path class="shine" d="M50 16A34 34 0 1 1 49.9 16ZM50 26V74M28 40L72 60M72 40L28 60" fill="none"/></svg>' };
 
 function begin(g) {
   const s = g.state, top = 1 - g.low;
@@ -285,11 +286,11 @@ function refresh() {
   $$('[data-cell]').forEach(el => el.setAttribute('aria-label', label(+el.dataset.cell)));
   $('[data-turn]').disabled = !mine() || g.held === null || s.turns[s.turn] === 0;
   const other = g.names[1 - g.low];
-  $('[data-hint]').textContent = s.over ? 'The sheet is full.'
+  $('[data-hint]').textContent = s.over ? 'The board is full.'
     : g.kind === 'online' && !net.up ? 'Connection lost. Reconnecting…'
     : g.kind === 'online' && !g.here[1 - g.low] ? `${other} lost connection. Holding their seat for two minutes.`
     : !mine() ? (g.kind === 'solo' || g.kind === 'online') && s.turn !== g.low ? `${other} is choosing.` : ''
-    : g.held === null ? `${g.kind === 'table' ? `${INKS[s.turn]}: pick` : 'Pick'} a block to set.` : 'Choose a square, or drag it there.';
+    : g.held === null ? `${g.kind === 'table' ? `${INKS[s.turn]}: pick` : 'Pick'} a stone to set.` : 'Choose a square, or drag it there.';
 }
 
 function hold(slot) { const g = game; if (!mine()) return; if (g.held === slot) { g.held = null; } else { g.held = slot; sfx.lift(); } g.rot = 0; clearPreview(); refresh(); }
@@ -308,7 +309,7 @@ function preview(cell) {
 }
 function setAt(cell) {
   const g = game; if (!mine()) return;
-  if (g.held === null) { if (!g.state.board[cell]) toast('Pick a block from your hand first.'); return; }
+  if (g.held === null) { if (!g.state.board[cell]) toast('Pick a stone from your hand first.'); return; }
   const move = { slot: g.held, rot: g.rot, cell };
   if (!legal(g.state, move)) { sfx.nope(); return; }
   clearPreview(); g.over = undefined;
@@ -366,7 +367,7 @@ addEventListener('keydown', e => {
   }
 });
 
-/** Rolls new ink across a block, starting from the side it was attacked from. */
+/** Flips a captured stone to its new owner's colours, starting from the side it was attacked from. */
 async function overprint(cell, id, rot, owner, dir, bonus) {
   const holder = $('.stack', cell); if (!holder) return;
   const next = document.createElement('span'); next.className = `o${owner}`; next.style.cssText = 'position:absolute;inset:0'; next.innerHTML = face(id, owner, { rot, bonus });
@@ -438,16 +439,16 @@ async function traffic(m) {
 function finish() {
   const g = game, s = g.state, w = winner(s), n = score(s), won = w === g.low, level = n[0] === n[1];
   $$('dialog', document).forEach(d => d.close());
-  const title = w < 0 ? 'Dead heat' : g.kind === 'table' ? `${INKS[w]} wins` : won ? 'You win' : `${esc(g.names[w])} wins`;
+  const title = w < 0 ? 'Stalemate' : g.kind === 'table' ? `${INKS[w]} wins` : won ? 'You win' : `${esc(g.names[w])} wins`;
   if (w >= 0) (g.kind === 'table' || won ? sfx.win : sfx.lose)();
   announce(`${title}. ${n[g.low]} to ${n[1 - g.low]}.`);
   const d = dialog(`<div class="verdict ${w < 0 ? '' : `o${w}`}"><h2>${title}</h2><p class="count">${n[g.low]} - ${n[1 - g.low]}</p>
-    <p>${level && w >= 0 ? `Level on blocks. ${esc(g.names[w])} kept more quarter-turns.` : level ? 'Level on blocks and on quarter-turns.' : ''}</p>
+    <p>${level && w >= 0 ? `Level on stones. ${esc(g.names[w])} kept more quarter-turns.` : level ? 'Level on stones and on quarter-turns.' : ''}</p>
     <p class="quiet">${esc(g.names[g.low])} ${g.tally[g.low]}, ${esc(g.names[1 - g.low])} ${g.tally[1 - g.low]} this session</p><br>
-    <button class="go" data-again>${g.kind === 'online' ? 'Rematch' : 'Play again'}</button><button class="go alt" data-home>${g.kind === 'online' ? 'Leave room' : 'Back to menu'}</button><br><p class="quiet" data-vote></p><button class="link" data-look>Look at the sheet</button></div>`, { stay: true });
+    <button class="go" data-again>${g.kind === 'online' ? 'Rematch' : 'Play again'}</button><button class="go alt" data-home>${g.kind === 'online' ? 'Leave room' : 'Back to menu'}</button><br><p class="quiet" data-vote></p><button class="link" data-look>Look at the board</button></div>`, { stay: true });
   on('[data-again]', b => { if (g.kind !== 'online') return startLocal(g.kind); send({ t: 'rematch' }); b.disabled = true; $('[data-vote]', d).textContent = `Waiting for ${g.names[1 - g.low]}.`; }, d);
   on('[data-home]', quit, d);
-  on('[data-look]', () => { d.close(); $('[data-hint]').textContent = 'The sheet is full.'; const t = $('[data-turn]'); t.outerHTML = '<button class="btn" data-result>Result</button>'; on('[data-result]', finishAgain); }, d);
+  on('[data-look]', () => { d.close(); $('[data-hint]').textContent = 'The board is full.'; const t = $('[data-turn]'); t.outerHTML = '<button class="btn" data-result>Result</button>'; on('[data-result]', finishAgain); }, d);
 }
 function finishAgain() { const b = $('[data-result]'); b.outerHTML = `<button class="btn" data-turn disabled>${TURN}Turn</button>`; const s = prefs.sound; prefs.sound = false; finish(); prefs.sound = s; }
 

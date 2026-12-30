@@ -2,7 +2,7 @@
 // such as GitHub Pages there is no server, so browsers connect to each other directly.
 const listeners = new Set();
 export const net = { up: false, origins: [], direct: false };
-const KEY = 'overprint.seat';
+const KEY = 'skystones.seat';
 export const store = (key, value) => {
   try {
     if (value === undefined) return JSON.parse(sessionStorage.getItem(key));

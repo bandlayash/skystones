@@ -1,4 +1,4 @@
-"""Rules of Overprint for the server. public/js/engine.js is the same logic for the browser."""
+"""Rules of Skystones (Unofficial) for the server. public/js/engine.js is the same logic for the browser."""
 import json
 import random
 from pathlib import Path

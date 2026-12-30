@@ -1,4 +1,4 @@
-// Rules of Overprint. rules.py is the same logic for the server; tests/parity checks they agree.
+// Rules of Skystones (Unofficial). rules.py is the same logic for the server; tests/parity checks they agree.
 export const DATA = { blocks: {}, blockList: [], sheets: {}, sheetList: [], hand: 6, budget: 52 };
 
 export function loadData(json) {

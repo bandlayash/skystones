@@ -1,0 +1,66 @@
+# Skystones (Unofficial) — progress log
+
+Re-theme of the Overprint tile-duel into a fan tribute to **Skystones** from *Skylanders*
+(the Giants-era stone-tablet minigame, with nods to Skystones Smash). Gameplay, rules,
+block ids/sides, boards and all animations stay as they were; only the skin, lettering,
+sound and name change.
+
+## Status: complete (session 1)
+
+### Rename
+- [x] Project name → **Skystones (Unofficial)** in `index.html`, `manifest.webmanifest`,
+      `sw.js`, `README.md`, `server.py`, `rules.py`, `engine.js`, `net.js`, `link-peer.js`,
+      `tools/make_font.py`, `PROGRESS.md`.
+- [x] New storage keys (`skystones`, `skystones.seat`, `skystones.room`, `skystones-*` room ids).
+
+### Skystones art (`public/js/art.js`, `public/style.css`)
+- [x] Stone tiles redrawn in the Giants Skystone style: chamfered carved stone frame,
+      cream parchment portrait panel, painted 3-tone creature portrait, cyan crystal
+      "blade" pips along the four sides (gold pips for a crystal-well bonus), element
+      medallion, owner-coloured rim (Ember red / Azure blue) and corner gems.
+- [x] 20 stones renamed to real Skystones with element medallions and redrawn portraits
+      (ids and sides unchanged so rules/tests are unaffected):
+      Dragonet (Air), Frigid Chompy (Water), Buzzer Beak (Air), Life Spell Punk (Magic),
+      Trog Wanderer (Undead), Boulder Bowler (Earth), Enfuego Chompy (Fire),
+      Arkeyan Sniper (Tech), Arkeyan Shield Juggernaut (Tech), Spiderlings (Air),
+      Goliath Drow (Life), Trogmander (Magic), Slobbering Mutticus (Water),
+      Drow Lance Master (Magic), Chompy Bot 9000 (Tech), Root Runner (Life),
+      Gargantula (Undead), Mace Major (Earth), Crystal Golem (Earth), Shadow Duke (Undead).
+- [x] Boards renamed to Skylands places and re-worded in Skystones terms (blades,
+      crystal wells, rune wards, rubble) while keeping ids, rows and turn allowances:
+      Dread-Yacht Deck, Crystal Spring, Shattered Ruins, Rune Ward Vault.
+- [x] Home logo uses the new display face and Skystone tablet; demo strip still cycles
+      the original flip animation.
+- [x] Board restyled as a carved stone slab with gold rim, rune ward squares and glowing
+      crystal wells. All original animations kept: register-a/b, roll, shiver, said,
+      stamp, drop, fly, roller, block turn, hand lift, meter, shimmer.
+- [x] Icons redrawn: stone tablet with crystal pips and portal gem (`icon.svg`, `icon.png`).
+
+### Typeface (`tools/make_font.py` → `public/fonts/skystone.ttf`)
+- [x] Replaced Gouge with **Skystone**, a chisel-flared fantasy serif built by the same
+      dependency-free Python font builder (A–Z, 0–9, punctuation; outer contours CCW,
+      holes CW — that is the winding Chrome renders as cut-outs).
+
+### Audio (`public/js/audio.js`)
+- [x] Original 16-bar D Dorian Skystones tavern jig loop: lute plucks, accordion lead,
+      bass, bodhrán and shaker; pauses when the tab is hidden.
+- [x] SFX re-voiced: crystal chime lift, stone scrape turn, weighty stone clack press,
+      whoosh + rising crystal shing roll, dull stone knock, golden chimes, fanfare, fall.
+
+### Verification
+- [x] `python3 -m unittest discover -s tests` — 19/19 pass.
+- [x] JavaScriptCore checks: all 20 `blockSVG` outputs valid; audio module runs against a
+      stubbed AudioContext.
+- [x] Headless Chrome screenshots checked: home, builder, help, settings, online lobby,
+      game (placed stone, numbers mode), desktop and mobile portrait; font specimen page.
+
+## Session log / notes
+- Session 1: full re-theme completed. Local LM Studio model (`qwen4-35b-a3b-uncensored`)
+  was tried for subagents but was too slow on long tool loops; note for next time:
+  load it with `--context-length 65536 --parallel 1` (parallel 4 splits the context into
+  ~16k per request). Music and font were finished directly instead.
+
+## Next sessions / ideas
+- Add a small painted "flip" flourish on ownership change (new keyframes, keeping existing ones).
+- Per-element board variants for the four sheets.
+- Optional: swap hand-drawn SVG portraits for real Skystone images, keeping CSP/offline in mind.

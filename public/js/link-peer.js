@@ -6,10 +6,10 @@ import { emit, net, seat, store } from './net.js';
 const BROKER = 'wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4';
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ', CODE = /^[B-DF-HJ-NP-TV-XZ]{5}$/;
-const GRACE = 120000, SLOTS = 3, SAVED = 'overprint.room';
+const GRACE = 120000, SLOTS = 3, SAVED = 'skystones.room';
 const token = () => [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join('');
 const newCode = () => { let c = ''; while (c.length < 5) { const b = crypto.getRandomValues(new Uint8Array(1))[0]; if (b < 240) c += LETTERS[b % 20]; } return c; };
-const roomId = code => `overprint-room-${code}`;
+const roomId = code => `skystones-room-${code}`;
 const cleanName = v => [...(typeof v === 'string' ? v : '').normalize('NFC').replace(/\p{C}/gu, '').trim().replace(/\s+/g, ' ')].slice(0, 14).join('') || 'Printer';
 const count = v => (Number.isInteger(v) && v >= 0 && v < 1e6 ? v : 0);
 
@@ -68,7 +68,7 @@ class Pipe {
   async describe(type, extra) {
     try { await this.pc.setLocalDescription(); } catch { return this.close(); }
     const { type: t, sdp } = this.pc.localDescription;
-    this.line.post(type, this.peer, { sdp: { type: t, sdp }, type: 'data', connectionId: this.id, browser: 'overprint', ...extra });
+    this.line.post(type, this.peer, { sdp: { type: t, sdp }, type: 'data', connectionId: this.id, browser: 'skystones', ...extra });
   }
   async signal(type, p) {
     try {
@@ -263,7 +263,7 @@ function meetingPlace() {
     pc.close();
     if (!ip || !crypto.subtle) { place = null; return null; }
     setTimeout(() => { place = null; }, 120000); // the device may move to another network
-    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`overprint wifi ${ip}`)));
+    const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`skystones wifi ${ip}`)));
     return [...d.slice(0, 10)].map(b => b.toString(16).padStart(2, '0')).join('');
   })());
 }
@@ -271,7 +271,7 @@ function meetingPlace() {
 async function announce(slot = 0) {
   const r = room; if (!r.nearby || r.beacon || slot >= SLOTS) return;
   const at = await meetingPlace(); if (!at || room !== r || r.status !== 'waiting' || r.beacon) return;
-  r.beacon = new Line(`overprint-wifi-${at}-${slot}`, {
+  r.beacon = new Line(`skystones-wifi-${at}-${slot}`, {
     taken() { if (room === r) { r.beacon = null; announce(slot + 1); } },
     caller(p) { p.onopen = () => p.send({ t: 'here', code: r.code, host: r.names[0], sheet: r.sheet, ownSets: r.ownSets }); },
   });
@@ -291,7 +291,7 @@ async function look() {
   if (!found.size) emit(list());
   if (!at) return;
   for (let i = 0; i < SLOTS; i++) {
-    const id = `overprint-wifi-${at}-${i}`;
+    const id = `skystones-wifi-${at}-${i}`;
     if ([...me.pipes.values()].some(p => p.peer === id)) continue;
     const p = new Pipe(me, id, undefined, true);
     p.onmessage = m => {
@@ -313,7 +313,7 @@ function hangUp() {
 export function connect() {
   if (room || me) return;
   if (restore()) return;
-  me = new Line(`overprint-visitor-${token()}`, {
+  me = new Line(`skystones-visitor-${token()}`, {
     up() { if (guest) attempt(); if (!guest?.inside && !(guest?.hello.t === 'resume')) { net.up = true; emit({ t: 'up' }); } },
     down() { if (!guest) { net.up = false; emit({ t: 'down' }); } },
   });

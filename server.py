@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Overprint server: serves the game and runs multiplayer rooms. Standard library only (Python 3.9+).
+"""Skystones (Unofficial) server: serves the game and runs multiplayer rooms. Standard library only (Python 3.9+).
 
     python3 server.py                 play on this machine and on your Wi-Fi
     python3 server.py --port 9000     use another port
@@ -491,7 +491,7 @@ def lan_address():
 
 
 async def main():
-    ap = argparse.ArgumentParser(description="Overprint game server")
+    ap = argparse.ArgumentParser(description="Skystones (Unofficial) game server")
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8000)))
     ap.add_argument("--host", default=os.environ.get("HOST", "0.0.0.0"))
     args = ap.parse_args()
@@ -503,7 +503,7 @@ async def main():
         listener = await asyncio.start_server(server.connection, args.host, args.port, limit=16384)
     except OSError as e:
         raise SystemExit(f"Could not use port {args.port} ({e.strerror}). Try: python3 server.py --port {args.port + 1}")
-    print(f"\n  Overprint is running\n\n  This computer   http://localhost:{args.port}", flush=True)
+    print(f"\n  Skystones (Unofficial) is running\n\n  This computer   http://localhost:{args.port}", flush=True)
     if ip:
         print(f"  Same Wi-Fi      http://{ip}:{args.port}", flush=True)
     print("\n  Ctrl+C to stop\n", flush=True)

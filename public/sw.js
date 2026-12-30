@@ -1,6 +1,6 @@
 // Network first, so updates always arrive; the saved copy only serves solo play when offline.
-const CACHE = 'overprint';
-const FILES = ['./', 'style.css', 'data.json', 'fonts/gouge.ttf', 'icon.svg', 'icon.png', 'manifest.webmanifest',
+const CACHE = 'skystones';
+const FILES = ['./', 'style.css', 'data.json', 'fonts/skystone.ttf', 'icon.svg', 'icon.png', 'manifest.webmanifest',
   ...['app', 'engine', 'ai', 'art', 'audio', 'net', 'link-server', 'link-peer', 'qr'].map(f => `js/${f}.js`)];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); });
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
