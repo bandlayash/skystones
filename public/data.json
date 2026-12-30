@@ -1,0 +1,32 @@
+{
+  "hand": 6,
+  "budget": 52,
+  "blocks": [
+    {"id": "hare",   "name": "Hare",   "sides": [4, 1, 1, 2]},
+    {"id": "carp",   "name": "Carp",   "sides": [1, 3, 1, 3]},
+    {"id": "wasp",   "name": "Wasp",   "sides": [4, 0, 2, 0]},
+    {"id": "owl",    "name": "Owl",    "sides": [3, 2, 3, 2]},
+    {"id": "toad",   "name": "Toad",   "sides": [1, 2, 3, 2]},
+    {"id": "snail",  "name": "Snail",  "sides": [0, 1, 4, 1]},
+    {"id": "fox",    "name": "Fox",    "sides": [2, 4, 1, 2]},
+    {"id": "heron",  "name": "Heron",  "sides": [4, 2, 0, 2]},
+    {"id": "crab",   "name": "Crab",   "sides": [1, 4, 1, 4]},
+    {"id": "moth",   "name": "Moth",   "sides": [2, 2, 2, 1]},
+    {"id": "bear",   "name": "Bear",   "sides": [3, 3, 3, 2]},
+    {"id": "adder",  "name": "Adder",  "sides": [0, 4, 0, 3]},
+    {"id": "whale",  "name": "Whale",  "sides": [2, 3, 4, 3]},
+    {"id": "cat",    "name": "Cat",    "sides": [3, 1, 2, 3]},
+    {"id": "beetle", "name": "Beetle", "sides": [2, 3, 3, 1]},
+    {"id": "stag",   "name": "Stag",   "sides": [4, 3, 1, 3]},
+    {"id": "squid",  "name": "Squid",  "sides": [2, 1, 4, 2]},
+    {"id": "ram",    "name": "Ram",    "sides": [4, 2, 2, 2]},
+    {"id": "turtle", "name": "Turtle", "sides": [1, 3, 3, 3]},
+    {"id": "bat",    "name": "Bat",    "sides": [3, 0, 1, 3]}
+  ],
+  "sheets": [
+    {"id": "broadside", "name": "Broadside", "rows": ["...", "...", "..."], "turns": [1, 5], "note": "Nine open squares. The quick one."},
+    {"id": "inkwells",  "name": "Inkwells",  "rows": ["..w", "...", "w.."], "turns": [1, 4], "note": "Two wells add a cut to every edge."},
+    {"id": "pinwheel",  "name": "Pinwheel",  "rows": ["..#.", "#...", "...#", ".#.."], "turns": [3, 2], "note": "Twelve squares around wooden spacers."},
+    {"id": "varnish",   "name": "Varnish",   "rows": ["#..#", ".v..", "..v.", "#..#"], "turns": [3, 2], "note": "Blocks set on varnish can't be taken."}
+  ]
+}
